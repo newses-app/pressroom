@@ -18,7 +18,10 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 - The package supports Node 22.12 and later: `target`, `lib`, and `@types/node` match Node 22, though development runs on Node 24.
 - TypeScript with erasable syntax only (no enums, namespaces, parameter properties), which Node runs directly; relative imports use the `.ts` extension, rewritten to `.js` in the build.
 - Tests live next to code as `*.test.ts` (Vitest).
-- `src/node/` runs in Node and is exported as `@newses/pressroom`.
+- `src/node/` runs in Node and is exported as `@newses/pressroom`. `src/client/` runs in the browser and when prerendering, without Node's types or modules, and is exported as `@newses/pressroom/client`. `src/shared/` is for both, with neither's types.
+- `@newses/pressroom/server` renders pages. Only the modules the plugin generates import it.
+- `src/client/` never imports the plugin's virtual modules: the generated entries pass it the site's data.
+- `src/node/plugin.test.ts` serves and builds sites it writes to `out/`.
 - A feature lands when a real site needs it. A new dependency for sites needs an ADR.
 - Nothing about a particular site (names, URLs, brands) belongs in the code; it is an option.
 
