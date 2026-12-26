@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import vue from '@vitejs/plugin-vue';
 import { build, createServer, type InlineConfig, type Rolldown, type ViteDevServer } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Page, RenderedPage } from '../shared/page.ts';
-import { dataModule, isPageRequest, pressroom, type PressroomOptions } from './plugin.ts';
+import { dataModule, isPageRequest } from './plugin.ts';
+import { createSite as createSiteFiles } from './site.fixture.ts';
 
 describe('dataModule', () => {
   it('has each page with its component by URL, and quotes everything', () => {
@@ -69,86 +68,12 @@ describe('isPageRequest', () => {
 });
 
 describe('a site', () => {
-  const src = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url));
   const cleanups: (() => unknown)[] = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   });
-
-  const FILES = {
-    'theme.ts': `
-      import { h } from 'vue';
-      import { Content, usePage } from '@newses/pressroom/client';
-      export default {
-        Layout: {
-          setup() {
-            const { page, pages, site } = usePage();
-            return () => h('main', [
-              h('nav', site.title + ': ' + pages.map((p) => p.title).join(', ')),
-              page.value.isNotFound ? h('p', 'Nothing here') : h(Content),
-            ]);
-          },
-        },
-        enhanceApp: ({ app }) => {
-          app.component('Hello', { props: ['name'], render() { return h('b', 'Hello ' + this.name); } });
-          return { renderHead: () => '<style id="theme"></style>' };
-        },
-        head: (page, { site }) => ({ link: [{ rel: 'canonical', href: site.url + page.url }] }),
-      };`,
-    'pages/index.md': '---\ntitle: Home\n---\n\n{{ 1 + 1 }} `code`\n\n<Hello name="you" />\n',
-    'pages/guide/install.md': '# Install\n\nRun it.\n',
-    'pages/drafts/secret.md': '# Secret\n',
-    'public/app.html': '<p>An app</p>',
-  };
-
-  function createSite(files: Record<string, string> = {}) {
-    // Inside the repository, so the site finds Vue.
-    const parent = path.join(src('..'), 'out');
-    fs.mkdirSync(parent, { recursive: true });
-    const root = fs.mkdtempSync(path.join(parent, 'site-'));
-    cleanups.push(() => {
-      fs.rmSync(root, { recursive: true, force: true });
-    });
-    const write = (file: string, text: string) => {
-      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-      fs.writeFileSync(path.join(root, file), text);
-    };
-    for (const [file, text] of Object.entries({ ...FILES, ...files })) write(file, text);
-    const config = (options: Partial<PressroomOptions> = {}): InlineConfig => ({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      cacheDir: path.join(root, '.vite'),
-      plugins: [
-        vue(),
-        pressroom({
-          site: { title: 'Site', description: 'All of it', url: 'https://example.com', lang: 'nl' },
-          theme: './theme.ts',
-          srcDir: 'pages',
-          exclude: ['drafts/**'],
-          ...options,
-        }),
-        {
-          // No browser loads these sites, and Vite would go on writing its dependency cache after
-          // the server has closed.
-          name: 'no-dependency-cache',
-          configResolved(config) {
-            Object.assign(config.environments['client']?.optimizeDeps ?? {}, {
-              noDiscovery: true,
-              include: [],
-            });
-          },
-        },
-      ],
-      resolve: {
-        alias: {
-          '@newses/pressroom/client': src('client/index.ts'),
-          '@newses/pressroom/server': src('client/entry-server.ts'),
-        },
-      },
-    });
-    return { root, write, config };
-  }
+  const createSite = (files?: Record<string, string>) =>
+    createSiteFiles((cleanup) => cleanups.push(cleanup), files);
 
   async function serve(config: InlineConfig) {
     const server = await createServer({ ...config, server: { port: 0, host: '127.0.0.1' } });
@@ -238,6 +163,39 @@ describe('a site', () => {
     expect(html?.type === 'asset' && String(html.source)).toMatch(
       /<html lang="nl">[^]*<script type="module" crossorigin src="\/assets\/[^"]+\.js">[^]*<!--ssr-outlet-->/,
     );
+  });
+
+  it('runs data loaders, again when what they watch changes', async () => {
+    const { root, write, config } = createSite({
+      'data/a.json': '"a"',
+      'data/format.ts': `export const format = (text: string) => text.toUpperCase();`,
+      'theme/letters.data.ts': `
+        import fs from 'node:fs';
+        import { format } from '../data/format.ts';
+        declare const data: string[];
+        export { data };
+        export default {
+          watch: '../data/*.json',
+          load: (files: string[]) => files.map((f) => format(JSON.parse(fs.readFileSync(f, 'utf8')))),
+        };`,
+    });
+    // Vite watches its root, and this data is outside of it.
+    const options = { srcDir: '../pages', theme: '../theme.ts' };
+    const { server } = await serve({ ...config(options), root: path.join(root, 'theme') });
+    const letters = async () => {
+      const module = await server.ssrLoadModule('/letters.data.ts');
+      return module['data'] as string[];
+    };
+    expect(await letters()).toEqual(['A']);
+    // Until the watcher has read the folder, it takes a change for how the file was.
+    const watched = () => Object.values(server.watcher.getWatched()).flat();
+    await expect.poll(watched).toEqual(expect.arrayContaining(['a.json', 'format.ts']));
+    write('data/a.json', '"b"');
+    await expect.poll(letters, { timeout: 5000 }).toEqual(['B']);
+    write('data/c.json', '"c"');
+    await expect.poll(letters, { timeout: 5000 }).toEqual(['B', 'C']);
+    write('data/format.ts', `export const format = (text: string) => text + '!';`);
+    await expect.poll(letters, { timeout: 5000 }).toEqual(['b!', 'c!']);
   });
 
   it("says when Vite's Vue plugin is missing", async () => {

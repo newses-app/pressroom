@@ -1,0 +1,3 @@
+# Sites that use the package as others do, from its build.
+packages:
+  - examples/*

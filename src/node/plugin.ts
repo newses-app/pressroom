@@ -2,15 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Api as VuePluginApi } from '@vitejs/plugin-vue';
 import type { MarkdownIt } from 'markdown-it';
-import { normalizePath, type Plugin, type ViteDevServer } from 'vite';
-import type { Page, Site } from '../shared/page.ts';
+import { normalizePath, type Plugin, type ResolvedConfig, type ViteDevServer } from 'vite';
+import { NOT_FOUND_PAGE, type Page, type Site } from '../shared/page.ts';
+import type { BuildEndContext } from './build.ts';
+import { isDataLoader, openLoader, type OpenLoader } from './data-loader.ts';
+import { SiteError } from './errors.ts';
+import type { FeedOptions } from './feed.ts';
 import { createMarkdown, markdownToVue, type MarkdownOptions } from './markdown.ts';
 import { createPageFilter, loadPages, parseFrontmatter, toPage } from './pages.ts';
 import type { PageSource } from './pages.ts';
+import { type BuildSession, findSession } from './session.ts';
 import { CLIENT_ENTRY, defaultShell } from './shell.ts';
+import type { SitemapOptions } from './sitemap.ts';
 
+const NAME = 'pressroom';
 const PACKAGE = '@newses/pressroom';
-const SERVER_ENTRY = 'virtual:pressroom/server';
+export const SERVER_ENTRY = 'virtual:pressroom/server';
 const DATA = 'virtual:pressroom/data';
 const VIRTUAL_IDS = new Set([CLIENT_ENTRY, SERVER_ENTRY, DATA]);
 const resolved = (id: string) => '\0' + id;
@@ -31,6 +38,28 @@ export interface PressroomOptions {
    */
   template?: string;
   markdown?: MarkdownOptions;
+  /** Writes `sitemap.xml`, which needs the site's `url`. */
+  sitemap?: boolean | SitemapOptions;
+  /** Writes an RSS feed, which needs the site's `url`. */
+  feed?: boolean | FeedOptions;
+  /** Paths on the site that a build doesn't have but its host does: whole ones, or patterns. */
+  ignoreDeadLinks?: (string | RegExp)[];
+  /** Runs once a build has written the site, before it checks the links. */
+  buildEnd?: (context: BuildEndContext) => void | Promise<void>;
+}
+
+/** What the build needs from the plugin in the site's Vite config. */
+interface PressroomApi {
+  options: PressroomOptions;
+  /** The page shell, as a full path. */
+  template: string;
+}
+
+export function findPressroom(config: ResolvedConfig): PressroomApi {
+  const plugin = config.plugins.find(({ name }) => name === NAME) as
+    Plugin<PressroomApi> | undefined;
+  if (!plugin?.api) throw new SiteError('The Vite config has no pressroom() among its plugins');
+  return plugin.api;
 }
 
 /** The module that hands the runtime the theme, the site, and its pages. */
@@ -91,7 +120,7 @@ export function isPageRequest(
 }
 
 /** Serves a folder of Markdown as a Vue site, in the dev server and in builds. */
-export function pressroom(options: PressroomOptions): Plugin {
+export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
   const { site, indexFile = 'index.md', exclude = [], template = 'index.html' } = options;
   const md: MarkdownIt = createMarkdown(options.markdown);
 
@@ -101,14 +130,23 @@ export function pressroom(options: PressroomOptions): Plugin {
   let theme: string;
   let templateFile: string;
   let isPageFile: (filePath: string) => boolean;
+  /** Set in the build command. */
+  let session: BuildSession | undefined;
+  /** The data loaders the dev server has run, by file. */
+  const loaders = new Map<string, OpenLoader>();
+  /** Set in the dev server. */
+  let watch: ((files: string[]) => void) | undefined;
 
   let index: Promise<Page[]> | undefined;
   const getPages = () => {
-    index ??= loadPages(source).catch((error: unknown) => {
-      // Reads the files again next time, when they may be fixed.
-      index = undefined;
-      throw error;
-    });
+    index ??=
+      session?.pages ??
+      loadPages(source).catch((error: unknown) => {
+        // Reads the files again next time, when they may be fixed.
+        index = undefined;
+        throw error;
+      });
+    if (session) session.pages = index;
     return index;
   };
 
@@ -123,6 +161,14 @@ export function pressroom(options: PressroomOptions): Plugin {
   const shell = () =>
     fs.existsSync(templateFile) ? fs.readFileSync(templateFile, 'utf8') : defaultShell(site);
 
+  const loadData = async (file: string) => {
+    const loader = await openLoader(file);
+    loaders.set(file, loader);
+    // Vite watches only its own root.
+    watch?.(loader.roots.filter((folder) => !folder.startsWith(normalizePath(root) + '/')));
+    return loader.run();
+  };
+
   const reload = (server: ViteDevServer) => {
     for (const environment of Object.values(server.environments)) {
       const module = environment.moduleGraph.getModuleById(resolved(DATA));
@@ -132,13 +178,21 @@ export function pressroom(options: PressroomOptions): Plugin {
   };
 
   return {
-    name: 'pressroom',
+    name: NAME,
     enforce: 'pre',
+    api: {
+      options,
+      get template() {
+        return templateFile;
+      },
+    },
 
     config(config, { isSsrBuild }) {
       const { input } = config.build?.rolldownOptions ?? {};
       const inputs = typeof input === 'string' ? [input] : Object.values(input ?? {});
       return {
+        // Vite would answer any URL with the home page, rather than the site's 404 page.
+        appType: config.appType ?? 'mpa',
         ...(isSsrBuild || input ? {} : { build: { rolldownOptions: { input: template } } }),
         // The site and the runtime must share one copy of each.
         resolve: { dedupe: ['vue', 'vue-router'] },
@@ -159,11 +213,12 @@ export function pressroom(options: PressroomOptions): Plugin {
       theme = fromRoot(options.theme);
       templateFile = fromRoot(template);
       isPageFile = createPageFilter(source);
+      session = findSession(config);
 
       const vue = config.plugins.find((plugin) => plugin.name === 'vite:vue') as
         Plugin<VuePluginApi> | undefined;
       if (!vue?.api) {
-        throw new Error(`${PACKAGE} needs @vitejs/plugin-vue: add vue() to Vite's plugins`);
+        throw new SiteError(`${PACKAGE} needs @vitejs/plugin-vue: add vue() to Vite's plugins`);
       }
       vue.api.include = [
         vue.api.include ?? /\.vue$/,
@@ -184,7 +239,7 @@ export function pressroom(options: PressroomOptions): Plugin {
           return (
             `import { startClient } from '${PACKAGE}/client';\n` +
             `import { data } from '${DATA}';\n` +
-            `await startClient(data);\n`
+            `void startClient(data);\n`
           );
         case resolved(SERVER_ENTRY):
           return (
@@ -197,9 +252,11 @@ export function pressroom(options: PressroomOptions): Plugin {
           return dataModule({ site, theme, srcDir: source.srcDir, pages: await getPages() });
         case templateFile:
           return shell();
-        default:
-          return undefined;
       }
+      if (!isDataLoader(id)) return undefined;
+      const data = session?.data.get(id) ?? loadData(id);
+      session?.data.set(id, data);
+      return data;
     },
 
     transform(code, id) {
@@ -230,10 +287,22 @@ export function pressroom(options: PressroomOptions): Plugin {
     },
 
     configureServer(server) {
+      const logError = (error: unknown) => {
+        server.config.logger.error(String(error));
+      };
+      watch = (files) => server.watcher.add(files);
       server.watcher.on('all', (event, file) => {
         if ((event === 'add' || event === 'unlink') && pageFile(file) !== undefined) {
           index = undefined;
           reload(server);
+        }
+        const changed = normalizePath(file);
+        for (const [id, loader] of loaders) {
+          if (!loader.isWatched(changed)) continue;
+          for (const environment of Object.values(server.environments)) {
+            const module = environment.moduleGraph.getModuleById(id);
+            if (module) environment.reloadModule(module).catch(logError);
+          }
         }
       });
 
@@ -265,6 +334,25 @@ export function pressroom(options: PressroomOptions): Plugin {
         };
         respond().catch(next);
       });
+    },
+
+    configurePreviewServer(server) {
+      const outDir = path.resolve(root, server.config.build.outDir);
+      const exists = (pathname: string) => fs.existsSync(path.join(outDir, pathname));
+      // Once Vite has looked for the file, as hosts do.
+      return () => {
+        server.middlewares.use((request, response, next) => {
+          const pathname = decode((request.url ?? '/').split(/[?#]/)[0] ?? '/');
+          const isPage = pathname.endsWith('.html') && exists(pathname);
+          if (isPage || !exists(NOT_FOUND_PAGE.url)) {
+            next();
+            return;
+          }
+          response.statusCode = 404;
+          response.setHeader('Content-Type', 'text/html');
+          response.end(fs.readFileSync(path.join(outDir, NOT_FOUND_PAGE.url)));
+        });
+      };
     },
   };
 }

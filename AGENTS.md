@@ -11,6 +11,8 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 | `pnpm check` | Lint, typecheck, format check, tests (run before every commit) |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm format` | Individual steps |
 | `pnpm build` | JavaScript and declarations in `dist/`, which is what npm gets |
+| `pnpm test:sites` | Builds the package, then typechecks, builds, and tests the sites in `examples/` with it (CI runs it on Node 24 and 22) |
+| `pnpm --filter example-custom-theme dev` | The example site's dev server, with the package's last `pnpm build` |
 | `pnpm pack --dry-run` | Builds, and lists the files npm would get |
 
 ## Code conventions
@@ -21,7 +23,10 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 - `src/node/` runs in Node and is exported as `@newses/pressroom`. `src/client/` runs in the browser and when prerendering, without Node's types or modules, and is exported as `@newses/pressroom/client`. `src/shared/` is for both, with neither's types.
 - `@newses/pressroom/server` renders pages. Only the modules the plugin generates import it.
 - `src/client/` never imports the plugin's virtual modules: the generated entries pass it the site's data.
-- `src/node/plugin.test.ts` serves and builds sites it writes to `out/`.
+- Tests that need a site write one to `out/`, with `src/node/site.fixture.ts`. `*.fixture.ts` files stay out of the build.
+- `examples/` holds workspace packages that use the package's build, as other sites do. ESLint leaves them out, as their types need that build.
+- `pressroom build` runs Vite twice, each time with a fresh Vite config, so with another instance of the plugin. What both must agree on goes in the `BuildSession`.
+- A problem in the site itself is a `SiteError`: the command prints its message without a stack.
 - A feature lands when a real site needs it. A new dependency for sites needs an ADR.
 - Nothing about a particular site (names, URLs, brands) belongs in the code; it is an option.
 
