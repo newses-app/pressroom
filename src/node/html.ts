@@ -28,9 +28,17 @@ export function fillTemplate(
     'preload-links': page.preloadLinks,
   };
   const url = page.url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  return template.replace(PARTS_RE, (text, marker?: string) =>
-    marker ? (parts[marker] ?? '') : `${text} data-page="${url}"`,
-  );
+
+  let output = template;
+  let previous: string;
+  do {
+    previous = output;
+    output = output.replace(PARTS_RE, (text, marker?: string) =>
+      marker ? (parts[marker] ?? '') : `${text} data-page="${url}"`,
+    );
+  } while (output !== previous);
+
+  return output;
 }
 
 const basename = (file: string) => file.slice(file.lastIndexOf('/') + 1);

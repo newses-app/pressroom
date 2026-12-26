@@ -80,7 +80,8 @@ describe('renderHeadTags', () => {
     }).split('\n');
     expect(title).toBe('<title>&lt;b&gt;Tom &amp; Jerry&lt;/b&gt;</title>');
     expect(meta).toContain('content="Say &quot;hi&quot; &lt;now&gt; &amp; later"');
-    const content = script?.replace(/^<script[^>]*>|<\/script>$/g, '') ?? '';
+    const doc = new DOMParser().parseFromString(script ?? '', 'text/html');
+    const content = doc.querySelector('script')?.textContent ?? '';
     expect(content).toBe('{"name":"\\u003c/script>\\u003c!--x"}');
     expect(JSON.parse(content)).toEqual(data);
   });

@@ -62,6 +62,18 @@ export function findPressroom(config: ResolvedConfig): PressroomApi {
   return plugin.api;
 }
 
+const UNSAFE_JS_CHAR_MAP: Record<string, string> = {
+  '<': '\\u003C',
+  '>': '\\u003E',
+  '/': '\\u002F',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+};
+
+function escapeUnsafeChars(value: string): string {
+  return value.replace(/[<>/\u2028\u2029]/g, (char) => UNSAFE_JS_CHAR_MAP[char] ?? char);
+}
+
 /** The module that hands the runtime the theme, the site, and its pages. */
 export function dataModule(options: {
   site: Site;
@@ -69,7 +81,7 @@ export function dataModule(options: {
   srcDir: string;
   pages: Page[];
 }): string {
-  const literal = (value: unknown) => JSON.stringify(value);
+  const literal = (value: unknown) => escapeUnsafeChars(JSON.stringify(value));
   const components = options.pages.map(
     (page) =>
       `    ${literal(page.url)}: () => import(${literal(path.posix.join(options.srcDir, page.filePath))}),\n`,
