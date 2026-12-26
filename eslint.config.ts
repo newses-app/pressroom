@@ -4,7 +4,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['dist/', 'out/', 'coverage/', 'test-results/', 'plans/']),
+  // The examples' types come from the package's build, which linting doesn't wait for.
+  globalIgnores(['**/dist/', 'out/', 'coverage/', 'test-results/', 'plans/', 'examples/']),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   {
@@ -15,5 +16,6 @@ export default defineConfig(
       '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
+  { files: ['bin/*.js'], extends: [tseslint.configs.disableTypeChecked] },
   prettier,
 );
