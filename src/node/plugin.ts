@@ -290,18 +290,29 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
       const logError = (error: unknown) => {
         server.config.logger.error(String(error));
       };
-      watch = (files) => server.watcher.add(files);
+      // Adding a folder again makes the watcher scan it again, and miss files created meanwhile.
+      const watched = new Set<string>();
+      watch = (files) => {
+        const added = files.filter((file) => !watched.has(file));
+        for (const file of added) watched.add(file);
+        server.watcher.add(added);
+      };
       server.watcher.on('all', (event, file) => {
         if ((event === 'add' || event === 'unlink') && pageFile(file) !== undefined) {
           index = undefined;
           reload(server);
         }
         const changed = normalizePath(file);
+        // Watched again if it returns.
+        if (event === 'unlink' || event === 'unlinkDir') watched.delete(changed);
         for (const [id, loader] of loaders) {
           if (!loader.isWatched(changed)) continue;
           for (const environment of Object.values(server.environments)) {
             const module = environment.moduleGraph.getModuleById(id);
-            if (module) environment.reloadModule(module).catch(logError);
+            if (!module) continue;
+            // Reloading alone would keep the data of a loader that is still running.
+            environment.moduleGraph.invalidateModule(module);
+            environment.reloadModule(module).catch(logError);
           }
         }
       });

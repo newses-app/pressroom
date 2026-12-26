@@ -1,8 +1,15 @@
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import { build, createServer, type InlineConfig, type Rolldown, type ViteDevServer } from 'vite';
-import { afterEach, describe, expect, it } from 'vitest';
+import {
+  build,
+  createServer,
+  type InlineConfig,
+  normalizePath,
+  type Rolldown,
+  type ViteDevServer,
+} from 'vite';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Page, RenderedPage } from '../shared/page.ts';
 import { dataModule, isPageRequest } from './plugin.ts';
 import { createSite as createSiteFiles } from './site.fixture.ts';
@@ -67,7 +74,8 @@ describe('isPageRequest', () => {
   });
 });
 
-describe('a site', () => {
+// Longer than the polls below, so a failing one says what it got.
+describe('a site', { timeout: 20_000 }, () => {
   const cleanups: (() => unknown)[] = [];
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -196,6 +204,40 @@ describe('a site', () => {
     await expect.poll(letters, { timeout: 5000 }).toEqual(['B', 'C']);
     write('data/format.ts', `export const format = (text: string) => text + '!';`);
     await expect.poll(letters, { timeout: 5000 }).toEqual(['b!', 'c!']);
+  });
+
+  it('runs a data loader again when a file is added while it runs', async () => {
+    const { root, write, config } = createSite({
+      'data/a.json': '"a"',
+      'theme/letters.data.ts': `
+        import fs from 'node:fs';
+        import path from 'node:path';
+        export default {
+          watch: '../data/*.json',
+          load(files: string[]) {
+            const letters = files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+            if (letters.join() === 'b') {
+              fs.writeFileSync(path.join(path.dirname(files[0]!), 'c.json'), '"c"');
+            }
+            return letters;
+          },
+        };`,
+    });
+    const options = { srcDir: '../pages', theme: '../theme.ts' };
+    const { server } = await serve({ ...config(options), root: path.join(root, 'theme') });
+    const letters = async () => {
+      const module = await server.ssrLoadModule('/letters.data.ts');
+      return module['data'] as string[];
+    };
+    expect(await letters()).toEqual(['a']);
+    const watched = () => Object.values(server.watcher.getWatched()).flat();
+    await expect.poll(watched).toContain('a.json');
+
+    const add = vi.spyOn(server.watcher, 'add');
+    write('data/a.json', '"b"');
+    await expect.poll(letters, { timeout: 5000 }).toEqual(['b', 'c']);
+    // The watcher would miss files created while it scans the folder again.
+    expect(add.mock.calls.flat(2)).not.toContain(normalizePath(path.join(root, 'data')));
   });
 
   it("says when Vite's Vue plugin is missing", async () => {
