@@ -1,0 +1,46 @@
+# Publishes the package to npm when a version tag is pushed, with provenance, through npm trusted
+# publishing: this repository, workflow, and the npm environment are the package's trusted
+# publisher on npmjs.com, and no token is stored. The npm environment deploys only from v* tags.
+#
+#   v0.2.0-rc.1   a release candidate of package.json's version 0.2.0, to the next dist-tag
+#   v0.2.0        package.json's version, to latest, from a commit on main only
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The history of main, to check a release is on it.
+          fetch-depth: 0
+      - name: Check a release is on main
+        run: |
+          if [[ $GITHUB_REF_NAME != *-* ]] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main: release candidates come from dev, releases from main"
+            exit 1
+          fi
+      # The pnpm version is package.json's packageManager.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      # The release script refuses a tag that isn't package.json's version or a candidate of it.
+      # pnpm publish checks and builds first; its git checks refuse a tag's detached HEAD.
+      - name: Publish
+        run: |
+          dist_tag=$(node scripts/release.ts "$GITHUB_REF_NAME")
+          pnpm publish --access public --provenance --no-git-checks --tag "$dist_tag"

@@ -1,0 +1,55 @@
+{
+  "name": "@newses/pressroom",
+  "version": "0.1.0",
+  "description": "A Vite plugin and build command that turn Markdown and Vue into prerendered documentation sites and blogs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/newses-app/pressroom.git"
+  },
+  "keywords": [
+    "vite",
+    "vite-plugin",
+    "vue",
+    "markdown",
+    "static-site-generator",
+    "documentation",
+    "blog"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "pnpm@11.11.0",
+  "scripts": {
+    "check": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test",
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "prepublishOnly": "pnpm check",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "jiti": "^2.7.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

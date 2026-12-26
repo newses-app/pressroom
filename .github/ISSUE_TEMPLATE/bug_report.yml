@@ -1,0 +1,47 @@
+name: Bug report
+description: Something in Pressroom doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Report vulnerabilities privately, as the [security policy](https://github.com/newses-app/pressroom/security/policy) describes, not here.
+  - type: input
+    id: version
+    attributes:
+      label: Pressroom version
+      description: For example `0.1.0`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Vite, Vue, and Node versions
+      description: For example Vite 8.4, Vue 3.5, Node 24 on Linux
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest page and configuration that show it, or a link to a repository
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead, in the dev server, the built site, or both
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Build or browser console output, with secrets removed
+      render: text

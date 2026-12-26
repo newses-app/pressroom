@@ -1,0 +1,18 @@
+name: Feature request
+description: Something Pressroom should do that it doesn't
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: The site you're building, what you're trying to do, and what gets in the way today
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What Pressroom would do, from the site author's point of view
+    validations:
+      required: true
