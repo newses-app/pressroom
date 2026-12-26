@@ -3,3 +3,5 @@ out/
 dist/
 test-results/
 coverage/
+node_modules/
+*.tgz

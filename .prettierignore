@@ -1,0 +1,7 @@
+*.md
+pnpm-lock.yaml
+dist/
+out/
+coverage/
+test-results/
+plans/
