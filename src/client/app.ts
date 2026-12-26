@@ -15,7 +15,7 @@ import type { EnhancedApp, SiteData } from './theme.ts';
 const NotFound = defineComponent({ name: 'NotFound', render: () => null });
 
 /** Vue Router reads `:` in a route's path as the start of a parameter. */
-const routePath = (url: string) => url.replace(/:/g, '\\:');
+const routePath = (url: string) => url.replace(/\\/g, '\\\\').replace(/:/g, '\\:');
 
 export function createRoutes({ pages, components }: SiteData): RouteRecordRaw[] {
   const urls = new Set(pages.map((page) => page.url));
