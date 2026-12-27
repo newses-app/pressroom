@@ -1,0 +1,187 @@
+/* In a layer, so that the site's own styles win, whatever their selectors. */
+@layer pressroom {
+  :root {
+    --pr-font: ui-sans-serif, system-ui, sans-serif;
+    --pr-font-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+
+    --pr-bg: #fff;
+    /* Cards, code, and the sidebar. */
+    --pr-bg-soft: #f6f6f7;
+    --pr-text: #3c3c43;
+    --pr-text-muted: #64646a;
+    --pr-divider: #e2e2e3;
+    /* Behind buttons, badges, and code within text. */
+    --pr-soft: rgb(142 150 170 / 0.14);
+    --pr-soft-hover: rgb(142 150 170 / 0.24);
+
+    --pr-link: #3451b2;
+    --pr-link-hover: #3a5ccc;
+    /* Solid buttons, and the text on them. */
+    --pr-brand: #3a5ccc;
+    --pr-brand-hover: #3451b2;
+    --pr-on-brand: #fff;
+    --pr-warning: #915930;
+    --pr-warning-soft: rgb(234 179 8 / 0.14);
+
+    --pr-width: 90rem;
+    --pr-gutter: 1.5rem;
+    --pr-header-height: 4rem;
+
+    color-scheme: light;
+    scroll-padding-block-start: calc(var(--pr-header-height) + 1.5rem);
+  }
+
+  .dark {
+    --pr-bg: #1b1b1f;
+    --pr-bg-soft: #202127;
+    --pr-text: #dfdfd6;
+    --pr-text-muted: #a0a0a7;
+    --pr-divider: #2e2e32;
+    --pr-soft: rgb(101 117 133 / 0.16);
+    --pr-soft-hover: rgb(101 117 133 / 0.32);
+
+    --pr-link: #a8b1ff;
+    --pr-link-hover: #c0c6ff;
+    --pr-brand: #3e63dd;
+    --pr-brand-hover: #3a5ccc;
+    --pr-warning: #f9b44e;
+    --pr-warning-soft: rgb(234 179 8 / 0.16);
+
+    color-scheme: dark;
+  }
+
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--pr-bg);
+    color: var(--pr-text);
+    font-family: var(--pr-font);
+    line-height: 1.5;
+    text-size-adjust: 100%;
+  }
+
+  img,
+  video {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pr-link);
+    outline-offset: 2px;
+  }
+
+  /* These take focus only for the keyboard to go on from. */
+  .pr-top:focus,
+  .pr-main:focus,
+  .pr-doc :is(h1, h2, h3, h4, h5, h6):focus {
+    outline: none;
+  }
+
+  /* Text for screen readers only. */
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pr-top {
+    position: absolute;
+  }
+
+  .pr-skip {
+    position: fixed;
+    inset-block-start: 0.5rem;
+    inset-inline-start: 0.5rem;
+    z-index: 2;
+    border-radius: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--pr-bg);
+    color: var(--pr-link);
+    font-weight: 600;
+  }
+
+  .pr-skip:not(:focus) {
+    clip-path: inset(50%);
+  }
+
+  .pr-icon-button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: 0.5rem;
+    color: var(--pr-text-muted);
+  }
+
+  .pr-icon-button:hover {
+    color: var(--pr-text);
+  }
+
+  .pr-body {
+    max-inline-size: var(--pr-width);
+    min-block-size: calc(100dvh - var(--pr-header-height));
+    margin-inline: auto;
+  }
+
+  .pr-main {
+    flex: 1;
+    min-inline-size: 0;
+    padding: 1.5rem var(--pr-gutter) 4rem;
+  }
+
+  .pr-text {
+    max-inline-size: 46rem;
+    margin-inline: auto;
+  }
+
+  .pr-footer {
+    border-block-start: 1px solid var(--pr-divider);
+    padding: 1.5rem var(--pr-gutter);
+    color: var(--pr-text-muted);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  @media (min-width: 60rem) {
+    .pr-body {
+      display: flex;
+    }
+
+    .pr-main {
+      padding-block-start: 2.5rem;
+    }
+  }
+
+  @media (min-width: 80rem) {
+    .pr-page {
+      display: flex;
+      gap: 3rem;
+    }
+
+    .pr-text {
+      flex: 1;
+      min-inline-size: 0;
+    }
+  }
+}

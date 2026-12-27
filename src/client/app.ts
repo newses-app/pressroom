@@ -10,6 +10,7 @@ import { NOT_FOUND_PAGE, type Page, type Site } from '../shared/page.ts';
 import { ClientOnly, Content } from './components.ts';
 import { createHead, type Head, type HeadEntry, useHead } from './head.ts';
 import { SITE_KEY, usePage } from './page.ts';
+import { createSearch, SEARCH_KEY } from './search.ts';
 import type { EnhancedApp, SiteData } from './theme.ts';
 
 const NotFound = defineComponent({ name: 'NotFound', render: () => null });
@@ -22,10 +23,19 @@ export function createRoutes({ pages, components }: SiteData): RouteRecordRaw[] 
   const routes = pages.map((page): RouteRecordRaw => {
     const component = components[page.url];
     if (!component) throw new Error(`No component for ${page.url}`);
-    // Hosts often serve /about.html at /about too.
+    // Hosts often serve /about.html at /about too, and the other way round.
     const short = page.url.replace(/\.html$/, '');
-    const alias = short === page.url || urls.has(short + '/') ? [] : [routePath(short)];
-    return { path: routePath(page.url), alias, component, meta: { page } };
+    const other = short === page.url ? page.url + '.html' : short;
+    const hasFolder = urls.has(short + '/');
+    const isAlias = !page.url.endsWith('/') && !urls.has(other) && !(other === short && hasFolder);
+    return {
+      path: routePath(page.url),
+      alias: isAlias ? [routePath(other)] : [],
+      // Vue Router would show /about at /about/ too.
+      strict: hasFolder,
+      component,
+      meta: { page },
+    };
   });
   return [
     ...routes,
@@ -35,7 +45,10 @@ export function createRoutes({ pages, components }: SiteData): RouteRecordRaw[] 
 
 export const scrollBehavior: RouterScrollBehavior = (to, _from, savedPosition) => {
   if (savedPosition) return savedPosition;
-  return to.hash ? { el: to.hash } : { top: 0 };
+  if (!to.hash) return { top: 0 };
+  // Browsers leave this space above a heading themselves, such as for a header that stays in view.
+  const { scrollPaddingTop } = getComputedStyle(document.documentElement);
+  return { el: to.hash, top: parseFloat(scrollPaddingTop) || 0 };
 };
 
 export function createSiteRouter(data: SiteData, history: RouterHistory): Router {
@@ -77,6 +90,7 @@ export function createSite(
   const app = hydrate ? createSSRApp(Root) : createApp(Root);
   const head = createHead();
   app.provide(SITE_KEY, { site, pages });
+  if (data.search) app.provide(SEARCH_KEY, createSearch(data.search));
   app.use(router);
   app.use(head);
   app.component('Content', Content);

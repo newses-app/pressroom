@@ -240,6 +240,106 @@ describe('a site', { timeout: 20_000 }, () => {
     expect(add.mock.calls.flat(2)).not.toContain(normalizePath(path.join(root, 'data')));
   });
 
+  it('gives a page its own scripts, styles, and headings', async () => {
+    const { config } = createSite({
+      'pages/index.md':
+        '<script setup lang="ts">\nimport { data as names } from "./names.data.ts";\nconst all: string = names.join("+");\n</script>\n\n# Home\n\n## Names\n\n{{ all }}\n\n<style>\np { color: red }\n</style>\n',
+      'pages/names.data.ts': 'export default { load: () => ["a", "b"] };',
+      'theme.ts': `
+        import { h } from 'vue';
+        import { Content, usePage } from '@newses/pressroom/client';
+        export default {
+          Layout: {
+            setup() {
+              const { headings } = usePage();
+              return () => [h(Content), h('nav', headings.value.map((x) => x.id).join())];
+            },
+          },
+        };`,
+    });
+    const { server } = await serve(config());
+    const { render } = await loadServer(server);
+    const home = await render('/');
+    expect(home.html).toContain('<p>a+b</p>');
+    expect(home.html).toContain('<nav>names</nav>');
+    expect((await render('/guide/install')).html).toContain('<nav></nav>');
+    const script = await server.transformRequest('/pages/index.md');
+    expect(script?.code).toMatch(/import [^\n]+\.md\?vue&type=style/);
+  });
+
+  it('shows what a page includes, as it changes', async () => {
+    const { write, config } = createSite({
+      'pages/index.md': '# Home\n\n<!--@include: ../notes/README.md#news-->\n',
+      'notes/README.md': '<!-- #region news -->\nOne\n<!-- #endregion news -->\n',
+      'theme.ts': `
+        import { h } from 'vue';
+        import { Content, usePage } from '@newses/pressroom/client';
+        export default {
+          Layout: () => [h(Content), h('nav', usePage().headings.value.map((x) => x.id).join())],
+        };`,
+    });
+    const { server } = await serve(config());
+    const html = async () => (await (await loadServer(server)).render('/')).html;
+    expect(await html()).toContain('<p>One</p>');
+
+    const send = vi.spyOn(server.ws, 'send');
+    const note = (text: string) => {
+      write('notes/README.md', `<!-- #region news -->\n${text}\n<!-- #endregion news -->\n`);
+    };
+    note('Two');
+    await expect.poll(html, { timeout: 5000 }).toContain('<p>Two</p>');
+    expect(send).not.toHaveBeenCalledWith({ type: 'full-reload' });
+    note('## Three');
+    await expect.poll(html, { timeout: 5000 }).toContain('<h2 id="three"');
+    expect(await html()).toContain('<nav>three</nav>');
+    note('## Four');
+    await expect.poll(html, { timeout: 5000 }).toContain('<nav>four</nav>');
+    expect(send).toHaveBeenCalledWith({ type: 'full-reload' });
+  });
+
+  it('indexes the text as it is when the browser asks for it', async () => {
+    const { write, config } = createSite({
+      'pages/index.md': '# Home\n\n<!--@include: ../notes/news.md-->\n',
+      'notes/news.md': 'First\n',
+    });
+    const { server } = await serve(config({ search: true }));
+    const index = async () =>
+      (await server.transformRequest('virtual:pressroom/search'))?.code.toLowerCase();
+    expect(await index()).toMatch(/first[^]*run|run[^]*first/);
+    await expect
+      .poll(() => Object.values(server.watcher.getWatched()).flat())
+      .toEqual(expect.arrayContaining(['install.md', 'news.md']));
+    write('pages/guide/install.md', '# Install\n\nStart it.\n');
+    await expect.poll(index, { timeout: 5000 }).toContain('start');
+    write('notes/news.md', 'Second\n');
+    await expect.poll(index, { timeout: 5000 }).toContain('second');
+  });
+
+  it('updates a page that includes part of another page, along with that one', async () => {
+    const install = (text: string) =>
+      `# Install\n\n<!-- #region run -->\n${text}\n<!-- #endregion run -->\n`;
+    const { write, config } = createSite({
+      'pages/index.md': '# Home\n\n<!--@include: ./guide/install.md#run-->\n',
+      'pages/guide/install.md': install('One'),
+    });
+    const { server } = await serve(config());
+    const urls = ['/pages/guide/install.md', '/pages/index.md'];
+    const code = async () =>
+      (await Promise.all(urls.map((url) => server.transformRequest(url)))).map((it) => it?.code);
+    expect(await code()).toEqual([expect.stringContaining('One'), expect.stringContaining('One')]);
+
+    const watched = () => Object.values(server.watcher.getWatched()).flat();
+    await expect.poll(watched).toContain('install.md');
+    const updated: string[] = [];
+    vi.spyOn(server.environments.client.hot, 'send').mockImplementation((payload: unknown) => {
+      const { updates = [] } = payload as { updates?: { path: string }[] };
+      updated.push(...updates.map((update) => update.path));
+    });
+    write('pages/guide/install.md', install('Two'));
+    await expect.poll(() => [...updated].sort(), { timeout: 5000 }).toEqual([...urls].sort());
+    expect(await code()).toEqual([expect.stringContaining('Two'), expect.stringContaining('Two')]);
+  });
+
   it("says when Vite's Vue plugin is missing", async () => {
     const { config } = createSite();
     const { plugins, ...rest } = config();
