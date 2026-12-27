@@ -8,9 +8,9 @@ import type { BuildEndContext } from './build.ts';
 import { isDataLoader, openLoader, type OpenLoader } from './data-loader.ts';
 import { SiteError } from './errors.ts';
 import type { FeedOptions } from './feed.ts';
-import { createMarkdown, markdownToVue, type MarkdownOptions } from './markdown.ts';
-import { createPageFilter, loadPages, parseFrontmatter, toPage } from './pages.ts';
-import type { PageSource } from './pages.ts';
+import { createMarkdown, HEADINGS_BLOCK, markdownToVue, type MarkdownOptions } from './markdown.ts';
+import { createPageFilter, loadPages, readPage } from './pages.ts';
+import type { PageEntry, PageSource } from './pages.ts';
 import { type BuildSession, findSession } from './session.ts';
 import { CLIENT_ENTRY, defaultShell } from './shell.ts';
 import type { SitemapOptions } from './sitemap.ts';
@@ -32,6 +32,13 @@ export interface PressroomOptions {
   indexFile?: string;
   /** Globs of Markdown files that aren't pages, relative to `srcDir`. */
   exclude?: string[];
+  /** Serves pages without `.html`: `/guide/install`. The build's files keep it. */
+  cleanUrls?: boolean;
+  /**
+   * The path to serve a Markdown file as, when it isn't its own. Gets each file's, relative to
+   * `srcDir`, and returns another that ends in `.md`.
+   */
+  rewrite?: (filePath: string) => string;
   /**
    * The HTML file around every page, relative to Vite's root. Defaults to `index.html`, or to a
    * built-in one when that doesn't exist.
@@ -137,8 +144,8 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
   /** Set in the dev server. */
   let watch: ((files: string[]) => void) | undefined;
 
-  let index: Promise<Page[]> | undefined;
-  const getPages = () => {
+  let index: Promise<PageEntry[]> | undefined;
+  const getEntries = () => {
     index ??=
       session?.pages ??
       loadPages(source).catch((error: unknown) => {
@@ -149,6 +156,7 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
     if (session) session.pages = index;
     return index;
   };
+  const getPages = async () => (await getEntries()).map((entry) => entry.page);
 
   /** The page file a module id or watched path names, relative to `srcDir`. */
   const pageFile = (id: string): string | undefined => {
@@ -175,6 +183,18 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
       if (module) environment.moduleGraph.invalidateModule(module);
     }
     server.ws.send({ type: 'full-reload' });
+  };
+
+  /** Has a page's component, and the modules of its blocks, made and loaded again. */
+  const updatePage = async (server: ViteDevServer, file: string, timestamp: number) => {
+    for (const environment of Object.values(server.environments)) {
+      const { moduleGraph } = environment;
+      for (const module of moduleGraph.getModulesByFile(file) ?? []) {
+        moduleGraph.invalidateModule(module, new Set(), timestamp, true);
+      }
+      const component = moduleGraph.getModuleById(file);
+      if (component) await environment.reloadModule(component);
+    }
   };
 
   return {
@@ -209,7 +229,8 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
     configResolved(config) {
       root = config.root;
       const fromRoot = (file: string) => normalizePath(path.resolve(root, file));
-      source = { srcDir: fromRoot(options.srcDir ?? '.'), indexFile, exclude, md };
+      const { srcDir = '.', cleanUrls, rewrite } = options;
+      source = { srcDir: fromRoot(srcDir), indexFile, exclude, cleanUrls, rewrite, md };
       theme = fromRoot(options.theme);
       templateFile = fromRoot(template);
       isPageFile = createPageFilter(source);
@@ -260,30 +281,59 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
     },
 
     transform(code, id) {
-      if (pageFile(id) === undefined) return undefined;
-      return { code: markdownToVue(md, parseFrontmatter(code).content), map: null };
+      const [file = '', query] = id.split('?');
+      const filePath = pageFile(file);
+      if (filePath === undefined) return undefined;
+      if (query !== undefined) {
+        // Vite's Vue plugin calls what a block of its own type exports with the component.
+        const isHeadings = new URLSearchParams(query).get('type') === HEADINGS_BLOCK;
+        if (!isHeadings) return undefined;
+        return {
+          code: `export default (component) => { component.headings = ${code}; };\n`,
+          map: null,
+        };
+      }
+      const { markdown } = readPage(filePath, code, source);
+      for (const included of markdown.includes) this.addWatchFile(included);
+      return { code: markdownToVue(md, markdown), map: null };
     },
 
     // Vite keeps this hook for now, and its newer `hotUpdate` can't change what plugin-vue reads.
     async handleHotUpdate(context) {
-      const filePath = pageFile(context.file);
-      if (filePath === undefined) return undefined;
-      const text = await context.read();
-      const updated = toPage(filePath, text, source);
-      const pages = await getPages();
-      const known = pages.find((page) => page.filePath === filePath);
-      if (known) {
-        const { lastUpdated: _, ...entry } = known;
+      const changed = normalizePath(context.file);
+      const filePath = pageFile(changed);
+      const text = filePath === undefined ? undefined : await context.read();
+      // Files that aren't pages change none when the pages can't be read.
+      const entries = await getEntries().catch((error: unknown) => {
+        if (filePath === undefined) return [];
+        throw error;
+      });
+      let isStale = false;
+      const including: string[] = [];
+      for (const entry of entries) {
+        const isChanged = entry.page.filePath === filePath;
+        if (!isChanged && !entry.includes.includes(changed)) continue;
+        const file = path.posix.join(source.srcDir, entry.page.filePath);
+        const pageText = isChanged ? text : fs.readFileSync(file, 'utf8');
+        if (!isChanged) including.push(file);
+        const { page, headings, includes } = readPage(entry.page.filePath, pageText ?? '', source);
+        const { lastUpdated: _, ...known } = entry.page;
         // Every page may show another's title or frontmatter, so those reload.
-        if (JSON.stringify(entry) !== JSON.stringify(updated)) {
-          Object.assign(known, updated);
-          reload(context.server);
-          return [];
-        }
+        isStale ||= JSON.stringify([known, entry.headings]) !== JSON.stringify([page, headings]);
+        Object.assign(entry.page, page);
+        Object.assign(entry, { headings, includes });
       }
-      // A change to the text alone replaces the page's component, and leaves the layout as it is.
-      context.read = () => markdownToVue(md, parseFrontmatter(text).content);
-      return undefined;
+      for (const file of including) await updatePage(context.server, file, context.timestamp);
+      if (isStale) {
+        reload(context.server);
+        return [];
+      }
+      if (filePath !== undefined && text !== undefined) {
+        // A change to the text alone replaces the page's component, and leaves the layout as it is.
+        context.read = () => markdownToVue(md, readPage(filePath, text, source).markdown);
+      }
+      // A module without an id stands for the file in the pages that include it, updated above.
+      return including.length ? context.modules.filter((module) => module.id !== null) : undefined;
     },
 
     configureServer(server) {

@@ -4,4 +4,4 @@ export { useHead } from './head.ts';
 export type { HeadAttrs, HeadContentAttrs, HeadEntry, HeadInput } from './head.ts';
 export { onRouteChange, usePage, type PageContext } from './page.ts';
 export type { EnhanceAppContext, EnhancedApp, SiteData, SiteInfo, Theme } from './theme.ts';
-export type { Page, Site } from '../shared/page.ts';
+export type { Heading, Page, Site } from '../shared/page.ts';

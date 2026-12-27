@@ -22,10 +22,19 @@ export function createRoutes({ pages, components }: SiteData): RouteRecordRaw[] 
   const routes = pages.map((page): RouteRecordRaw => {
     const component = components[page.url];
     if (!component) throw new Error(`No component for ${page.url}`);
-    // Hosts often serve /about.html at /about too.
+    // Hosts often serve /about.html at /about too, and the other way round.
     const short = page.url.replace(/\.html$/, '');
-    const alias = short === page.url || urls.has(short + '/') ? [] : [routePath(short)];
-    return { path: routePath(page.url), alias, component, meta: { page } };
+    const other = short === page.url ? page.url + '.html' : short;
+    const hasFolder = urls.has(short + '/');
+    const isAlias = !page.url.endsWith('/') && !urls.has(other) && !(other === short && hasFolder);
+    return {
+      path: routePath(page.url),
+      alias: isAlias ? [routePath(other)] : [],
+      // Vue Router would show /about at /about/ too.
+      strict: hasFolder,
+      component,
+      meta: { page },
+    };
   });
   return [
     ...routes,

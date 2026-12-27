@@ -25,6 +25,15 @@ export interface Page<Frontmatter = Record<string, unknown>> {
   isNotFound?: true;
 }
 
+/** A heading in a page's text, such as for an outline of the page. */
+export interface Heading {
+  /** 1 for `# `, 2 for `## `, and so on. */
+  level: number;
+  /** The id of its element, for a link to `#id`. */
+  id: string;
+  text: string;
+}
+
 export const NOT_FOUND_PAGE: Page = {
   url: '/404.html',
   filePath: '404.md',

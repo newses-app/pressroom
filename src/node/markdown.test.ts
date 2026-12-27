@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMarkdown, firstHeading, markdownToVue, slugify } from './markdown.ts';
+import { createMarkdown, markdownToVue, parseMarkdown, slugify } from './markdown.ts';
 
 const md = createMarkdown();
 const render = (source: string) => md.render(source, {});
@@ -113,13 +113,41 @@ it("lets a site add its own plugins, after Pressroom's", () => {
   expect(custom.render('```\nx\n```', {})).toBe('<pre>mine</pre>');
 });
 
-it('reads the first top heading as text', () => {
-  expect(firstHeading(md, '## Two\n\n# **C**hris `H`\n')).toBe('Chris H');
-  expect(firstHeading(md, 'None')).toBe('');
-});
+describe('a page', () => {
+  const parse = (source: string) =>
+    parseMarkdown(md, source, { file: '/site/a.md', srcDir: '/site' });
+  const toVue = (source: string) => markdownToVue(md, parse(source));
 
-it('makes a Vue component with one root element', () => {
-  expect(markdownToVue(md, 'Hi {{ name }}')).toBe(
-    '<template><div><p>Hi {{ name }}</p>\n</div></template>\n',
-  );
+  it('has its headings as text, with their ids', () => {
+    expect(parse('# **C**hris `H`\n\n## Tips <Badge/>\n\n### Tips\n').headings).toEqual([
+      { level: 1, id: 'chris-h', text: 'Chris H' },
+      { level: 2, id: 'tips', text: 'Tips' },
+      { level: 3, id: 'tips-1', text: 'Tips' },
+    ]);
+  });
+
+  it('is a Vue component with one root element', () => {
+    expect(toVue('# Hi\n').startsWith('<template><div><h1 id="hi"')).toBe(true);
+    expect(toVue('Hi {{ name }}')).toBe('<template><div><p>Hi {{ name }}</p>\n</div></template>\n');
+  });
+
+  it('has the headings below its title in a block of their own', () => {
+    expect(toVue('# Title\n\n## `</headings>` {#end}\n')).toMatch(
+      /\n<headings>\[\{"level":2,"id":"end","text":"\\u003c\/headings>"\}\]<\/headings>\n$/,
+    );
+  });
+
+  it('has its scripts and styles beside the template', () => {
+    const script = '<script setup>\nimport A from "./A.vue";\n\nconst b = 1;\n</script>';
+    const style = '<style scoped>\np { color: red }\n</style>';
+    expect(toVue(`${script}\n\nText\n\n${style}\n`)).toBe(
+      `<template><div><p>Text</p>\n</div></template>\n${script}\n${style}\n`,
+    );
+  });
+
+  it('keeps scripts that are examples', () => {
+    expect(toVue('```html\n<script setup></script>\n```\n')).toContain(
+      '&lt;script setup&gt;&lt;/script&gt;',
+    );
+  });
 });

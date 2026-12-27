@@ -70,6 +70,8 @@ const { page, site } = usePage();
 | `site` | The site's `title`, `description`, `lang`, and `url` |
 | `theme` | The module whose default export is the theme |
 | `srcDir`, `indexFile`, `exclude` | Where the pages are, the file a folder's URL shows (`index.md`), and the Markdown that isn't a page |
+| `cleanUrls` | Serves pages without `.html`: `/guide/install`. The files keep it, so the site's host must serve `install.html` there |
+| `rewrite` | A function from a Markdown file's path to the one to serve it as: `(file) => file.replace(/^notes\//, 'blog/')` |
 | `template` | An HTML file of your own around every page. It needs `<!--headTags-->` in its head, `<div id="app"><!--ssr-outlet--></div>`, and a script with the source `/@pressroom/client`; `<!--preload-links-->` in its head loads pages sooner |
 | `markdown.config` | Adds plugins to [markdown-it](https://github.com/markdown-it/markdown-it) |
 | `sitemap` | Writes `sitemap.xml`. `items` changes its list |
@@ -78,6 +80,19 @@ const { page, site } = usePage();
 | `buildEnd` | Runs once the site is written, to add files of your own |
 
 A page's date in the sitemap is its last commit's, so a build in CI needs the repository's whole history.
+
+### Markdown
+
+| Markdown | Does |
+|---|---|
+| `[Install](./install.md#linux)` | Links to the page, whatever its URL. Paths starting with `/` are relative to `srcDir` |
+| `<!--@include: ./install.md-->` | Stands for the file's text, without its frontmatter. Paths starting with `@/` are relative to `srcDir`, and the file needn't be a page |
+| `<!--@include: ./install.md#steps-->` | Stands for the part between `<!-- #region steps -->` and `<!-- #endregion steps -->` |
+| `<script setup>`, `<style>` | The page's own, as in a Vue component |
+
+An include has a line to itself. Links in it are relative to the page that includes it. A build fails when the file or the region doesn't exist.
+
+`usePage()` also has the page's `headings`, for an outline: each heading below the title, with its `level`, `id`, and `text`.
 
 ### Data loaders
 
