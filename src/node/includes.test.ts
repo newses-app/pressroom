@@ -67,7 +67,7 @@ describe('includes', () => {
   it('stay as they are in code', () => {
     const { html, includes } = read('```\n<!--@include: ./x.md-->\n```\n\n`<!--@include: x-->`\n');
     expect(html).toContain('<pre v-pre tabindex="0"><code>&lt;!--@include: ./x.md--&gt;');
-    expect(html).toContain('<p><code>&lt;!--@include: x--&gt;</code></p>');
+    expect(html).toContain('<p><code v-pre>&lt;!--@include: x--&gt;</code></p>');
     expect(includes).toEqual([]);
   });
 

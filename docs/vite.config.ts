@@ -11,7 +11,6 @@ export default defineConfig({
         description: 'Markdown and Vue to prerendered documentation sites and blogs, with Vite',
       },
       theme: './theme/index.ts',
-      exclude: ['adr/**'],
       cleanUrls: true,
       search: true,
     }),

@@ -16,7 +16,7 @@ export function loadMiniSearch(root: string): typeof MiniSearch {
   }
 }
 
-const CODE_OR_EXPRESSION_RE = /(<pre v-pre[^]*?<\/pre>)|\{\{[^]*?\}\}/g;
+const CODE_OR_EXPRESSION_RE = /(<(?:pre|code) v-pre[^]*?<\/code>)|\{\{[^]*?\}\}/g;
 const TAG_RE =
   /<!--[^]*?-->|<span class="lang">[^<]*<\/span>|<\/?[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };

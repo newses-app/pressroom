@@ -72,6 +72,12 @@ describe('code', () => {
     expect(render('    {{ x }}')).toBe('<pre v-pre tabindex="0"><code>{{ x }}\n</code></pre>\n');
   });
 
+  it('is not a Vue template within text either', () => {
+    expect(render('Write `{{ <b> }}`{.new}')).toBe(
+      '<p>Write <code v-pre class="new">{{ &lt;b&gt; }}</code></p>\n',
+    );
+  });
+
   it('may have no language', () => {
     expect(render('```\nplain\n```')).toContain(
       '<div class="language-"><button title="Copy Code" class="copy"></button><span class="lang"></span>',

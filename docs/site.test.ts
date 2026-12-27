@@ -16,6 +16,13 @@ it("shows its pages in the docs theme, with the theme's styles", () => {
   }
 });
 
+it('has the decision records, in a sidebar made from their files', () => {
+  const records = fs.readdirSync(path.join(import.meta.dirname, 'adr'));
+  const [first = ''] = records;
+  const page = read(`adr/${first.replace('.md', '.html')}`);
+  for (const file of records) expect(page).toContain(`href="/adr/${file.replace('.md', '')}"`);
+});
+
 it('has a search, whose index no page loads by itself', () => {
   expect(read('index.html')).toContain('aria-label="Search"');
   const scripts = fs

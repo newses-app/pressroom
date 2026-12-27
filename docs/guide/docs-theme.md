@@ -74,7 +74,7 @@ A home page's text follows its features.
 
 ## Search
 
-With the plugin's `search` option, the header has a search through every page's headings and text:
+With the plugin's [`search`](./configuration.md) option, the header has a search through every page's headings and text:
 
 | Key | Does |
 |---|---|

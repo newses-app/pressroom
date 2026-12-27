@@ -7,8 +7,8 @@ hero:
   image:
     src: /logo.svg
   actions:
-    - text: The docs theme
-      link: /guide/docs-theme
+    - text: Get started
+      link: /guide/getting-started
     - text: GitHub
       link: https://github.com/newses-app/pressroom
       theme: alt

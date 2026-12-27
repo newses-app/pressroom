@@ -44,14 +44,14 @@ describe('toSections', () => {
 
   it('has the words a reader sees, and leaves markup and expressions out', () => {
     const text = [
-      '*Use* `a < b` & [this](/x "Tip").',
+      '*Use* `a < b` or `{{ b }}` & [this](/x "Tip").',
       '| One | Two |\n|---|---|\n| 1 | 2 |',
       '```yaml\nurl: "{{ host }}" <&>\n```',
       '<Badge\n  title="x > y">New</Badge> {{ count }}&nbsp;of them <!-- hidden -->',
       '```chart\nx\n```',
     ].join('\n\n');
     expect(sectionsOf(text)[0]?.text).toBe(
-      'Use a < b & this . One Two 1 2 url: "{{ host }}" <&> New of them',
+      'Use a < b or {{ b }} & this . One Two 1 2 url: "{{ host }}" <&> New of them',
     );
   });
 });

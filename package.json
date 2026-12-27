@@ -53,11 +53,12 @@
   "scripts": {
     "check": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test",
     "lint": "eslint .",
-    "typecheck": "tsc && tsc -p src/client && vue-tsc -p src/theme-docs",
+    "typecheck": "tsc && tsc -p src/client && vue-tsc -p src/theme-docs && tsc -p e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --project package",
     "test:sites": "pnpm build && pnpm --filter \"!.\" typecheck && pnpm --filter \"!.\" build && vitest run --project sites",
+    "test:e2e": "pnpm build && pnpm --filter pressroom-docs build && playwright test",
     "build": "node scripts/build.ts",
     "prepublishOnly": "pnpm check",
     "prepack": "pnpm build"
@@ -80,7 +81,9 @@
     }
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "eslint": "^10.16.0",

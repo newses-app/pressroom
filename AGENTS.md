@@ -12,6 +12,7 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm format` | Individual steps |
 | `pnpm build` | JavaScript, declarations, and the docs theme's components and styles in `dist/`, which is what npm gets |
 | `pnpm test:sites` | Builds the package, then typechecks, builds, and tests the sites in `docs/` and `examples/` with it (CI runs it on Node 24 and 22) |
+| `pnpm test:e2e` | Builds the package and `docs/`, then tests that site in Chromium, Firefox, and WebKit with Playwright, and with axe; `--project chromium` for one of them. `pnpm exec playwright install` gets the browsers |
 | `pnpm --filter pressroom-docs dev` | The docs' dev server, with the package's last `pnpm build`; `example-custom-theme` for the example site |
 | `pnpm pack --dry-run` | Builds, and lists the files npm would get |
 
@@ -24,8 +25,9 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 - `@newses/pressroom/server` renders pages. Only the modules the plugin generates import it.
 - `src/client/` never imports the plugin's virtual modules: the generated entries pass it the site's data.
 - `src/theme-docs/` is the docs theme, exported as `@newses/pressroom/theme-docs`. It uses only what `src/client/` exports, as other themes do. Sites compile its `.vue` files, so those stay free of anything a site would have to configure.
-- The theme's styles are in `@layer pressroom`, use logical properties (`inline-start`, not `left`), and take colours from `--pr-*` variables. Its words are `labels`. Every page passes axe in light and dark.
+- The theme's styles are in `@layer pressroom`, use logical properties (`inline-start`, not `left`), and take colours from `--pr-*` variables. Its words are `labels`.
 - Tests that need a site write one to `out/`, with `src/node/site.fixture.ts`. `*.fixture.ts` files stay out of the build.
+- `e2e/` tests what needs a browser: hydration, navigation, search, and accessibility. A test there fails when the page logs an error or a warning, and new pages in `docs/` are tested without being named.
 - `docs/` and `examples/` hold workspace packages that use the package's build, as other sites do. ESLint leaves them out, as their types need that build.
 - `pressroom build` runs Vite twice, each time with a fresh Vite config, so with another instance of the plugin. What both must agree on goes in the `BuildSession`.
 - A problem in the site itself is a `SiteError`: the command prints its message without a stack.
@@ -55,14 +57,21 @@ npm configures trusted publishing only for packages that exist, so the first ver
 
 | Doc | Owns |
 |---|---|
-| `README.md` | The npm page: what Pressroom is and what it needs |
+| `README.md` | The npm page: what Pressroom is, the shortest site, and links to the guides |
+| `docs/guide/getting-started.md` | A first site, and its commands |
+| `docs/guide/pages.md` | Files, URLs, and frontmatter |
+| `docs/guide/markdown.md` | The Markdown that pages can have |
+| `docs/guide/data-loaders.md` | Data loaders |
 | `docs/guide/docs-theme.md` | The docs theme: its options, frontmatter, components, and styles |
+| `docs/guide/custom-theme.md` | The theme contract, and what `@newses/pressroom/client` exports |
+| `docs/guide/configuration.md` | The plugin's options, the page shell, and the build command |
+| `docs/guide/deploying.md` | What a site's host and CI need to do |
 | `AGENTS.md` | Commands, conventions, releasing |
 | `CONTRIBUTING.md` | The contribution workflow |
-| `docs/adr/` | Decision history |
+| `docs/adr/` | Decision history, which the docs site shows too |
 | `.github/` | CI and publishing, security policy, issue forms, pull request template |
 
-Put each new fact in the doc that owns it. Never state the same fact in two places.
+A new guide also goes in the sidebar, in `docs/theme/index.ts`. Put each new fact in the doc that owns it. Never state the same fact in two places.
 
 ## Doc rules
 

@@ -194,6 +194,10 @@ export function createMarkdown({ config }: MarkdownOptions = {}): MarkdownIt {
   };
   md.renderer.rules['code_block'] = (tokens, idx) =>
     `<pre v-pre tabindex="0"><code>${escape(tokens[idx]?.content ?? '')}</code></pre>\n`;
+  md.renderer.rules['code_inline'] = (tokens, idx, _options, _env, renderer) => {
+    const token = tokens[idx];
+    return token ? `<code v-pre${renderer.renderAttrs(token)}>${escape(token.content)}</code>` : '';
+  };
   md.renderer.rules['table_open'] = () => '<table tabindex="0">\n';
   md.renderer.rules['link_open'] = (tokens, idx, options, env, renderer) => {
     const token = tokens[idx];
