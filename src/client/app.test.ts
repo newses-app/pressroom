@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from '../shared/page.ts';
-import { createSiteRouter, defaultHead } from './app.ts';
+import { createSiteRouter, defaultHead, scrollBehavior } from './app.ts';
 import { ClientOnly, Content } from './components.ts';
 import { startClient } from './entry-client.ts';
 import { renderPage } from './entry-server.ts';
@@ -21,20 +21,29 @@ const page = (url: string, title: string): Page => ({
 const routes: string[] = [];
 const data: SiteData = {
   site: { title: 'Site' },
-  pages: ['/', '/about.html', '/both.html', '/both/', '/caf%C3%A9.html', '/a:b.html'].map((url) =>
-    page(url, `Page ${url}`),
-  ),
+  pages: [
+    '/',
+    '/about.html',
+    '/both.html',
+    '/both/',
+    '/caf%C3%A9.html',
+    '/a:b.html',
+    '/clean',
+    '/two',
+    '/two/',
+  ].map((url) => page(url, `Page ${url}`)),
   components: {},
   theme: {
     Layout: defineComponent({
       setup() {
-        const { page, frontmatter } = usePage<{ note?: string }>();
+        const { page, frontmatter, headings } = usePage<{ note?: string }>();
         onRouteChange((path) => routes.push(path));
         return () =>
           h('main', [
             h('h1', page.value.title),
             h('p', frontmatter.value.note),
             h(Content),
+            h('nav', headings.value.map((heading) => heading.text).join()),
             h(ClientOnly, () => h('i', 'browser')),
           ]);
       },
@@ -42,7 +51,10 @@ const data: SiteData = {
   },
 };
 for (const { url } of data.pages) {
-  data.components[url] = () => Promise.resolve({ default: { render: () => h('b', url) } });
+  data.components[url] = () => {
+    const headings = url === '/clean' ? [{ level: 2, id: 'tidy', text: 'Tidy' }] : undefined;
+    return Promise.resolve({ default: { render: () => h('b', url), headings } });
+  };
 }
 
 describe('routes', () => {
@@ -59,9 +71,26 @@ describe('routes', () => {
     expect(at('/both')).toBe('/both/');
   });
 
+  it('match clean URLs, with .html too', () => {
+    expect(at('/clean.html')).toBe('/clean');
+    expect(at('/clean/')).toBe('/clean');
+    expect(at('/two.html')).toBe('/two');
+  });
+
   it('have the 404 page for the rest', () => {
     expect(at('/missing/page.html')).toBe('/404.html');
   });
+});
+
+it('scrolls to a heading as browsers do, with the space the styles want above it', () => {
+  const router = createSiteRouter(data, createMemoryHistory());
+  const scrollTo = (path: string) =>
+    scrollBehavior(router.resolve(path) as never, router.currentRoute.value, null);
+  expect(scrollTo('/about#part')).toEqual({ el: '#part', top: 0 });
+  document.documentElement.style.setProperty('scroll-padding-top', '88px');
+  expect(scrollTo('/about#part')).toEqual({ el: '#part', top: 88 });
+  expect(scrollTo('/about')).toEqual({ top: 0 });
+  document.documentElement.removeAttribute('style');
 });
 
 describe('defaultHead', () => {
@@ -121,6 +150,12 @@ describe('startClient', () => {
   it('hydrates a page served without .html, and the 404 page at any URL', async () => {
     expect(await open('/about', '/about.html')).toEqual({ kept: true });
     expect(await open('/missing', '/404.html')).toEqual({ kept: true });
+  });
+
+  it('hydrates clean URLs, and shows the headings of the page', async () => {
+    expect(await open('/clean', '/clean')).toEqual({ kept: true });
+    expect(app()?.querySelector('nav')?.textContent).toBe('Tidy');
+    expect(await open('/clean.html', '/clean')).toEqual({ kept: true });
   });
 
   it("replaces another page's HTML, and fills an empty shell", async () => {

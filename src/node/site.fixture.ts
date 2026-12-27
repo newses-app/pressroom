@@ -82,6 +82,7 @@ export function createSite(
       alias: {
         '@newses/pressroom/client': src('client/index.ts'),
         '@newses/pressroom/server': src('client/entry-server.ts'),
+        '@newses/pressroom/theme-docs': src('theme-docs/index.ts'),
       },
     },
   });

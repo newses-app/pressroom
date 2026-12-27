@@ -4,40 +4,31 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { MarkdownIt } from 'markdown-it';
 import { createFilter } from 'vite';
-import { parse } from 'yaml';
-import type { Page } from '../shared/page.ts';
-import { firstHeading } from './markdown.ts';
-import { toUrl } from './routes.ts';
+import type { Heading, Page } from '../shared/page.ts';
+import { SiteError } from './errors.ts';
+import { parseFrontmatter } from './frontmatter.ts';
+import { parseMarkdown, type ParsedMarkdown } from './markdown.ts';
+import { parseFileLink, type RouteOptions, toUrl } from './routes.ts';
 
 const run = promisify(execFile);
 
-const FRONTMATTER_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)??---(?:\r?\n|$)/;
 const SKIPPED_FOLDERS = new Set(['node_modules', 'dist']);
 const CONCURRENT_GIT_PROCESSES = 16;
 
-export interface PageSource {
+export interface PageSource extends RouteOptions {
   /** Absolute, with forward slashes. */
   srcDir: string;
-  indexFile: string;
   /** Globs relative to `srcDir`. */
   exclude: string[];
   md: MarkdownIt;
 }
 
-export function parseFrontmatter(source: string): {
-  frontmatter: Record<string, unknown>;
-  content: string;
-} {
-  const match = FRONTMATTER_RE.exec(source);
-  if (!match) return { frontmatter: {}, content: source };
-  const frontmatter: unknown = parse(match[1] ?? '') ?? {};
-  if (typeof frontmatter !== 'object' || Array.isArray(frontmatter)) {
-    throw new Error('Frontmatter must be a list of `key: value` pairs');
-  }
-  return {
-    frontmatter: frontmatter as Record<string, unknown>,
-    content: source.slice(match[0].length),
-  };
+/** A page in the index, with what its text tells of it. */
+export interface PageEntry {
+  page: Page;
+  headings: Heading[];
+  /** The files its text includes, as full paths. */
+  includes: string[];
 }
 
 /** Tells whether a path relative to `srcDir` is a page: Markdown, not excluded, not hidden. */
@@ -84,28 +75,39 @@ async function lastUpdated(file: string): Promise<number> {
   return Math.round(fs.statSync(file).mtimeMs);
 }
 
-/** A page's index entry, from its file's text. */
-export function toPage(
+/** Reads a page from its file's text. */
+export function readPage(
   filePath: string,
   text: string,
-  { indexFile, md }: Pick<PageSource, 'indexFile' | 'md'>,
-): Page {
+  source: PageSource,
+): PageEntry & { markdown: ParsedMarkdown } {
   let parsed: ReturnType<typeof parseFrontmatter>;
   try {
     parsed = parseFrontmatter(text);
   } catch (error) {
-    throw new Error(`${filePath}: ${error instanceof Error ? error.message : String(error)}`, {
-      cause: error,
-    });
+    throw new SiteError(`${filePath}: ${error instanceof Error ? error.message : String(error)}`);
   }
   const { frontmatter, content } = parsed;
-  return {
-    url: toUrl(filePath, indexFile),
+  const { srcDir, md } = source;
+  const markdown = parseMarkdown(md, content, {
+    file: path.posix.join(srcDir, filePath),
+    srcDir,
+    resolveLink(href) {
+      const link = parseFileLink(href, filePath);
+      return link && createPageFilter(source)(link.filePath)
+        ? toUrl(link.filePath, source) + link.suffix
+        : undefined;
+    },
+  });
+  const { headings, includes } = markdown;
+  const page: Page = {
+    url: toUrl(filePath, source),
     filePath,
-    title: toText(frontmatter['title']) || firstHeading(md, content),
+    title: toText(frontmatter['title']) || (headings.find(({ level }) => level === 1)?.text ?? ''),
     description: toText(frontmatter['description']),
     frontmatter,
   };
+  return { page, headings, includes, markdown };
 }
 
 /** YAML reads `title: 2024` as a number. */
@@ -113,16 +115,26 @@ function toText(value: unknown): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 }
 
-export async function loadPages(source: PageSource): Promise<Page[]> {
+export async function loadPages(source: PageSource): Promise<PageEntry[]> {
   const files = listMarkdownFiles(source);
-  const pages: Page[] = [];
+  const entries: PageEntry[] = [];
   for (let i = 0; i < files.length; i += CONCURRENT_GIT_PROCESSES) {
     const batch = files.slice(i, i + CONCURRENT_GIT_PROCESSES).map(async (filePath) => {
       const file = path.join(source.srcDir, filePath);
-      const page = toPage(filePath, fs.readFileSync(file, 'utf8'), source);
-      return { ...page, lastUpdated: await lastUpdated(file) };
+      const { page, headings, includes } = readPage(
+        filePath,
+        fs.readFileSync(file, 'utf8'),
+        source,
+      );
+      return { page: { ...page, lastUpdated: await lastUpdated(file) }, headings, includes };
     });
-    pages.push(...(await Promise.all(batch)));
+    entries.push(...(await Promise.all(batch)));
   }
-  return pages;
+  const served = new Map<string, string>();
+  for (const { page } of entries) {
+    const other = served.get(page.url);
+    if (other) throw new SiteError(`${other} and ${page.filePath} are both served at ${page.url}`);
+    served.set(page.url, page.filePath);
+  }
+  return entries;
 }

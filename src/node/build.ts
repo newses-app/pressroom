@@ -15,6 +15,7 @@ import { SiteError } from './errors.ts';
 import { feedFile, renderFeed } from './feed.ts';
 import { checkTemplate, fillTemplate, renderPreloadLinks } from './html.ts';
 import { findPressroom, SERVER_ENTRY, type PressroomOptions } from './plugin.ts';
+import { toHtmlFile } from './routes.ts';
 import { type BuildSession, sessionPlugin } from './session.ts';
 import { renderSitemap } from './sitemap.ts';
 
@@ -46,7 +47,12 @@ export async function buildSite(getConfig: () => InlineConfig): Promise<void> {
   let config: ResolvedConfig | undefined;
   const run = async (overrides: InlineConfig, plugin: Partial<Plugin>) => {
     const plugins = [{ ...sessionPlugin(session), ...plugin }];
-    const output = await viteBuild(mergeConfig(mergeConfig(getConfig(), overrides), { plugins }));
+    const config = mergeConfig(mergeConfig(getConfig(), overrides), { plugins });
+    const output = await viteBuild(config).catch(async (error: unknown) => {
+      // Vite wraps what a plugin throws. Pages that can't be read say so themselves.
+      await session.pages;
+      throw error;
+    });
     return (output as Rolldown.RolldownOutput).output;
   };
 
@@ -63,7 +69,7 @@ export async function buildSite(getConfig: () => InlineConfig): Promise<void> {
   const { root, logger } = config;
   const { options, template: templateFile } = findPressroom(config);
   const outDir = path.resolve(root, config.build.outDir);
-  const pages = (await session.pages) ?? [];
+  const pages = ((await session.pages) ?? []).map((entry) => entry.page);
 
   const shellFile = path.join(outDir, path.relative(root, templateFile));
   const template = fs.readFileSync(shellFile, 'utf8');
@@ -109,7 +115,7 @@ export async function buildSite(getConfig: () => InlineConfig): Promise<void> {
       const page = await renderAt(url, render);
       const preloadLinks = renderPreloadLinks(page.modules, manifest, template);
       const html = fillTemplate(template, { ...page, preloadLinks });
-      write(outDir, decodeURIComponent(url.endsWith('/') ? url + 'index.html' : url), html);
+      write(outDir, toHtmlFile(url), html);
       rendered.push({ url, html });
     }
   } finally {

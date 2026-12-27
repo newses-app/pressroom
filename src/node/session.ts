@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from 'vite';
-import type { Page } from '../shared/page.ts';
+import type { PageEntry } from './pages.ts';
 
 const NAME = 'pressroom:build';
 
@@ -8,7 +8,7 @@ const NAME = 'pressroom:build';
  * so gets a plugin of its own, but both must see the same pages and data.
  */
 export interface BuildSession {
-  pages?: Promise<Page[]>;
+  pages?: Promise<PageEntry[]>;
   /** What each data loader returned, by the loader's file. */
   data: Map<string, Promise<string>>;
 }

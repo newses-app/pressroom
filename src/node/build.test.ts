@@ -87,6 +87,26 @@ describe('buildSite', () => {
     expect(scripts.filter((file) => read(file).includes(String(number)))).toHaveLength(1);
   });
 
+  it('indexes the pages for a search, in a script that no page starts with', async () => {
+    const { config, list, read } = createSite({
+      'theme.ts': `
+        import { h } from 'vue';
+        import { Content, useSearch } from '@newses/pressroom/client';
+        export default { Layout: () => [h('i', typeof useSearch()), h(Content)] };`,
+    });
+    await buildSite(() => config({ search: true }));
+    expect(read('index.html')).toContain('<i>function</i>');
+    const isIndex = (file: string) => read(file).includes('documentIds');
+    const [index, ...others] = list().filter((file) => file.endsWith('.js') && isIndex(file));
+    expect(others).toEqual([]);
+    expect(read(String(index))).toContain('/guide/install.html');
+    expect(read('index.html')).not.toContain(String(index));
+
+    await buildSite(() => config());
+    expect(read('index.html')).toContain('<i>undefined</i>');
+    expect(list().filter((file) => file.endsWith('.js') && isIndex(file))).toEqual([]);
+  });
+
   it('keeps a page shell of the site’s own out of the build', async () => {
     const { write, config, list, read } = createSite();
     write(
@@ -113,6 +133,48 @@ describe('buildSite', () => {
     const { root, config } = createSite({ 'pages/index.md': '{{ missing.value }}\n' });
     await expect(buildSite(() => config())).rejects.toThrow("Can't render /: ");
     expect(fs.readdirSync(path.join(root, '.vite'))).toEqual([]);
+  });
+
+  it('serves clean URLs, files at other paths, and links to files', async () => {
+    const { config, list, read } = createSite({
+      'pages/index.md': '[Install](./guide/install.md#run) [Record](/app/adr/1.md)\n',
+      'pages/app/adr/1.md':
+        '<script setup>\nconst one = 1;\n</script>\n\n# Record {{ one }}\n\n[Back](../../guide/install.md)\n\n<style>\nh1 { color: teal }\n</style>\n',
+    });
+    const rewrite = (file: string) => file.replace(/^app\//, 'contributing/');
+    await buildSite(() => config({ cleanUrls: true, rewrite, sitemap: true }));
+
+    expect(list().filter((file) => file.endsWith('.html') && file !== 'app.html')).toEqual([
+      '404.html',
+      'contributing/adr/1.html',
+      'guide/install.html',
+      'index.html',
+    ]);
+    expect(read('index.html')).toContain('<a href="/guide/install#run">');
+    expect(read('index.html')).toContain('<a href="/contributing/adr/1">');
+    const record = read('contributing/adr/1.html');
+    expect(record).toContain('data-page="/contributing/adr/1"');
+    expect(record).toContain('>Record 1 <');
+    expect(record).toContain('<a href="/guide/install">');
+    const styles = [...record.matchAll(/<link rel="stylesheet"[^>]* href="\/(.*?)"/g)];
+    expect(styles.map(([, file]) => read(String(file))).join()).toContain('teal');
+    expect(read('sitemap.xml')).toContain('<loc>https://example.com/contributing/adr/1</loc>');
+
+    const server = await preview({ ...config(), preview: { port: 0, host: '127.0.0.1' } });
+    cleanups.push(() => server.close());
+    const { port } = server.httpServer.address() as AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${String(port)}/contributing/adr/1`);
+    expect([response.status, await response.text()]).toEqual([200, record]);
+  });
+
+  it('says what is wrong with a page that it cannot read', async () => {
+    const { config } = createSite({ 'pages/index.md': '<!--@include: ./gone.md-->\n' });
+    await expect(buildSite(() => config())).rejects.toThrow(
+      expect.objectContaining({
+        name: 'SiteError',
+        message: expect.stringMatching(/pages\/index\.md includes \.\/gone\.md, which/) as string,
+      }),
+    );
   });
 
   it('refuses a sitemap without the address of the site', async () => {
