@@ -2,6 +2,7 @@ import type { App, Component } from 'vue';
 import type { Router } from 'vue-router';
 import type { Page, Site } from '../shared/page.ts';
 import type { HeadEntry } from './head.ts';
+import type { SearchModule } from './search.ts';
 
 export interface SiteInfo {
   site: Site;
@@ -38,4 +39,6 @@ export interface SiteData extends SiteInfo {
   theme: Theme;
   /** Each page's component, by the page's URL. */
   components: Record<string, () => Promise<{ default: Component }>>;
+  /** Loads the search index, of a site that has one. */
+  search?: () => Promise<SearchModule>;
 }

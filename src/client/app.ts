@@ -10,6 +10,7 @@ import { NOT_FOUND_PAGE, type Page, type Site } from '../shared/page.ts';
 import { ClientOnly, Content } from './components.ts';
 import { createHead, type Head, type HeadEntry, useHead } from './head.ts';
 import { SITE_KEY, usePage } from './page.ts';
+import { createSearch, SEARCH_KEY } from './search.ts';
 import type { EnhancedApp, SiteData } from './theme.ts';
 
 const NotFound = defineComponent({ name: 'NotFound', render: () => null });
@@ -89,6 +90,7 @@ export function createSite(
   const app = hydrate ? createSSRApp(Root) : createApp(Root);
   const head = createHead();
   app.provide(SITE_KEY, { site, pages });
+  if (data.search) app.provide(SEARCH_KEY, createSearch(data.search));
   app.use(router);
   app.use(head);
   app.component('Content', Content);

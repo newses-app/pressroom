@@ -87,6 +87,26 @@ describe('buildSite', () => {
     expect(scripts.filter((file) => read(file).includes(String(number)))).toHaveLength(1);
   });
 
+  it('indexes the pages for a search, in a script that no page starts with', async () => {
+    const { config, list, read } = createSite({
+      'theme.ts': `
+        import { h } from 'vue';
+        import { Content, useSearch } from '@newses/pressroom/client';
+        export default { Layout: () => [h('i', typeof useSearch()), h(Content)] };`,
+    });
+    await buildSite(() => config({ search: true }));
+    expect(read('index.html')).toContain('<i>function</i>');
+    const isIndex = (file: string) => read(file).includes('documentIds');
+    const [index, ...others] = list().filter((file) => file.endsWith('.js') && isIndex(file));
+    expect(others).toEqual([]);
+    expect(read(String(index))).toContain('/guide/install.html');
+    expect(read('index.html')).not.toContain(String(index));
+
+    await buildSite(() => config());
+    expect(read('index.html')).toContain('<i>undefined</i>');
+    expect(list().filter((file) => file.endsWith('.js') && isIndex(file))).toEqual([]);
+  });
+
   it('keeps a page shell of the site’s own out of the build', async () => {
     const { write, config, list, read } = createSite();
     write(

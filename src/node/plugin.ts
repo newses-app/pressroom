@@ -11,6 +11,7 @@ import type { FeedOptions } from './feed.ts';
 import { createMarkdown, HEADINGS_BLOCK, markdownToVue, type MarkdownOptions } from './markdown.ts';
 import { createPageFilter, loadPages, readPage } from './pages.ts';
 import type { PageEntry, PageSource } from './pages.ts';
+import { loadMiniSearch, searchModule, toSections } from './search-index.ts';
 import { type BuildSession, findSession } from './session.ts';
 import { CLIENT_ENTRY, defaultShell } from './shell.ts';
 import type { SitemapOptions } from './sitemap.ts';
@@ -19,7 +20,8 @@ const NAME = 'pressroom';
 const PACKAGE = '@newses/pressroom';
 export const SERVER_ENTRY = 'virtual:pressroom/server';
 const DATA = 'virtual:pressroom/data';
-const VIRTUAL_IDS = new Set([CLIENT_ENTRY, SERVER_ENTRY, DATA]);
+const SEARCH = 'virtual:pressroom/search';
+const VIRTUAL_IDS = new Set([CLIENT_ENTRY, SERVER_ENTRY, DATA, SEARCH]);
 const resolved = (id: string) => '\0' + id;
 
 export interface PressroomOptions {
@@ -49,6 +51,8 @@ export interface PressroomOptions {
   sitemap?: boolean | SitemapOptions;
   /** Writes an RSS feed, which needs the site's `url`. */
   feed?: boolean | FeedOptions;
+  /** Indexes the pages' text for the theme to search, which needs `minisearch` in the site. */
+  search?: boolean;
   /** Paths on the site that a build doesn't have but its host does: whole ones, or patterns. */
   ignoreDeadLinks?: (string | RegExp)[];
   /** Runs once a build has written the site, before it checks the links. */
@@ -75,6 +79,7 @@ export function dataModule(options: {
   theme: string;
   srcDir: string;
   pages: Page[];
+  search?: boolean;
 }): string {
   const literal = (value: unknown) => JSON.stringify(value);
   const components = options.pages.map(
@@ -88,6 +93,7 @@ export function dataModule(options: {
     `  site: ${literal(options.site)},\n` +
     `  pages: JSON.parse(${literal(literal(options.pages))}),\n` +
     `  components: {\n${components.join('')}  },\n` +
+    (options.search ? `  search: () => import(${literal(SEARCH)}),\n` : '') +
     `};\n`
   );
 }
@@ -129,6 +135,7 @@ export function isPageRequest(
 /** Serves a folder of Markdown as a Vue site, in the dev server and in builds. */
 export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
   const { site, indexFile = 'index.md', exclude = [], template = 'index.html' } = options;
+  const { search = false } = options;
   const md: MarkdownIt = createMarkdown(options.markdown);
 
   // Known once Vite has resolved its root.
@@ -137,6 +144,7 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
   let theme: string;
   let templateFile: string;
   let isPageFile: (filePath: string) => boolean;
+  let MiniSearch: ReturnType<typeof loadMiniSearch>;
   /** Set in the build command. */
   let session: BuildSession | undefined;
   /** The data loaders the dev server has run, by file. */
@@ -177,11 +185,17 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
     return loader.run();
   };
 
-  const reload = (server: ViteDevServer) => {
-    for (const environment of Object.values(server.environments)) {
-      const module = environment.moduleGraph.getModuleById(resolved(DATA));
-      if (module) environment.moduleGraph.invalidateModule(module);
+  /** Has a module of the plugin's made again the next time the browser asks for it. */
+  const invalidate = (server: ViteDevServer, id: string) => {
+    for (const { moduleGraph } of Object.values(server.environments)) {
+      const module = moduleGraph.getModuleById(resolved(id));
+      if (module) moduleGraph.invalidateModule(module);
     }
+  };
+
+  const reload = (server: ViteDevServer) => {
+    invalidate(server, DATA);
+    invalidate(server, SEARCH);
     server.ws.send({ type: 'full-reload' });
   };
 
@@ -218,7 +232,7 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
         resolve: { dedupe: ['vue', 'vue-router'] },
         optimizeDeps: {
           exclude: [PACKAGE],
-          include: ['vue', 'vue-router'],
+          include: ['vue', 'vue-router', ...(search ? ['minisearch'] : [])],
           // Vite would look for dependencies in the page shell, which may have no file.
           entries: [...inputs, path.posix.normalize(options.theme)],
         },
@@ -235,6 +249,7 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
       templateFile = fromRoot(template);
       isPageFile = createPageFilter(source);
       session = findSession(config);
+      if (search) MiniSearch = loadMiniSearch(root);
 
       const vue = config.plugins.find((plugin) => plugin.name === 'vite:vue') as
         Plugin<VuePluginApi> | undefined;
@@ -254,7 +269,7 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
       return isShell && !fs.existsSync(templateFile) ? templateFile : undefined;
     },
 
-    async load(id) {
+    async load(id, loadOptions) {
       switch (id) {
         case resolved(CLIENT_ENTRY):
           return (
@@ -270,7 +285,23 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
             `export const render = (url) => renderPage(data, url);\n`
           );
         case resolved(DATA):
-          return dataModule({ site, theme, srcDir: source.srcDir, pages: await getPages() });
+          return dataModule({
+            site,
+            theme,
+            srcDir: source.srcDir,
+            pages: await getPages(),
+            search,
+          });
+        case resolved(SEARCH): {
+          // Prerendering finds nothing.
+          if (loadOptions.ssr) return 'export {};\n';
+          const sections = (await getPages()).flatMap(({ url, title, filePath }) => {
+            const text = fs.readFileSync(path.join(source.srcDir, filePath), 'utf8');
+            const { markdown } = readPage(filePath, text, source);
+            return toSections(md, { url, title: title || site.title }, markdown);
+          });
+          return searchModule(MiniSearch, sections);
+        }
         case templateFile:
           return shell();
       }
@@ -323,6 +354,8 @@ export function pressroom(options: PressroomOptions): Plugin<PressroomApi> {
         Object.assign(entry.page, page);
         Object.assign(entry, { headings, includes });
       }
+      // The browser keeps the index it has until it next loads the page.
+      if (filePath !== undefined || including.length) invalidate(context.server, SEARCH);
       for (const file of including) await updatePage(context.server, file, context.timestamp);
       if (isStale) {
         reload(context.server);

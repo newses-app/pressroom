@@ -13,6 +13,7 @@ export default defineConfig({
       theme: './theme/index.ts',
       exclude: ['adr/**'],
       cleanUrls: true,
+      search: true,
     }),
   ],
 });

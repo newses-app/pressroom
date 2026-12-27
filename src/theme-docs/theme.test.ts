@@ -53,7 +53,7 @@ beforeAll(async () => {
     'pages/guide/records/index.md': '# Records\n',
     'pages/guide/records/1.md': '# One\n',
   });
-  await buildSite(() => config());
+  await buildSite(() => config({ search: true }));
   read = (file) => fs.readFileSync(path.join(root, 'dist', file), 'utf8');
 });
 
@@ -74,6 +74,12 @@ describe('a page', () => {
     expect(part('guide/use.html', /<footer class="pr-footer[^]*?<\/footer>/)).toBe(
       '<footer>The end</footer>',
     );
+  });
+
+  it('has a search in its header, closed', () => {
+    const header = part('guide/use.html', /<header[^]*?<\/header>/);
+    expect(header).toMatch(/<button type="button">.*?<span>Search<\/span>/);
+    expect(header).toMatch(/<dialog aria-label="Search">.*<input[^>]* role="combobox"/);
   });
 
   it('has a sidebar, open at the page', () => {

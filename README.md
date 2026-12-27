@@ -94,6 +94,7 @@ export default docsTheme({
 | `markdown.config` | Adds plugins to [markdown-it](https://github.com/markdown-it/markdown-it) |
 | `sitemap` | Writes `sitemap.xml`. `items` changes its list |
 | `feed` | Writes `rss.xml`, with the pages that have a `date`. `item` decides which pages are in it, and how |
+| `search` | Indexes the pages for a search in the browser. It needs [`minisearch`](https://github.com/lucaong/minisearch) among the site's dependencies |
 | `ignoreDeadLinks` | Paths that the site's host serves and the build doesn't have |
 | `buildEnd` | Runs once the site is written, to add files of your own |
 
@@ -111,6 +112,20 @@ A page's date in the sitemap is its last commit's, so a build in CI needs the re
 An include has a line to itself. Links in it are relative to the page that includes it. A build fails when the file or the region doesn't exist.
 
 `usePage()` also has the page's `headings`, for an outline: each heading below the title, with its `level`, `id`, and `text`.
+
+### Search
+
+With the `search` option, the docs theme has a search in its header. In a theme of your own, `useSearch()` returns a function that loads the index, or `undefined` for a site without one:
+
+```ts
+import { useSearch } from '@newses/pressroom/client';
+
+const loadSearch = useSearch();
+// Once the reader wants to search, as the index is large.
+const search = await loadSearch?.();
+// Each result has a `url`, a `title`, the `titles` above it, and the `terms` that matched.
+const results = search?.('install');
+```
 
 ### Data loaders
 

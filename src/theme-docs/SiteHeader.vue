@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { usePage } from '../client/index.ts';
+import { usePage, useSearch } from '../client/index.ts';
 import { toggleAppearance } from './appearance.ts';
 import { currentState, targetOf } from './links.ts';
 import { MENU_ID } from './menu.ts';
 import { useSettings } from './options.ts';
+import SiteSearch from './SiteSearch.vue';
 import SocialLinks from './SocialLinks.vue';
 import ThemeIcon from './ThemeIcon.vue';
 
 const { page, site } = usePage();
 const { labels, logo, nav = [] } = useSettings();
+const hasSearch = useSearch() !== undefined;
 </script>
 
 <template>
@@ -18,6 +20,7 @@ const { labels, logo, nav = [] } = useSettings();
         <img v-if="logo" :src="logo" alt="" width="24" height="24" />
         {{ site.title }}
       </a>
+      <SiteSearch v-if="hasSearch" />
       <nav v-if="nav.length" class="nav" :aria-label="labels.mainNav">
         <a
           v-for="item in nav"

@@ -15,3 +15,12 @@ it("shows its pages in the docs theme, with the theme's styles", () => {
     expect(read(styles)).toMatch(/--pr-bg:[^]*\.pr-badge/);
   }
 });
+
+it('has a search, whose index no page loads by itself', () => {
+  expect(read('index.html')).toContain('aria-label="Search"');
+  const scripts = fs
+    .readdirSync(path.join(import.meta.dirname, 'dist/assets'))
+    .filter((file) => file.endsWith('.js') && read(`assets/${file}`).includes('documentIds'));
+  expect(scripts).toHaveLength(1);
+  expect(read('index.html')).not.toContain(scripts[0]);
+});

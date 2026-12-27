@@ -297,6 +297,24 @@ describe('a site', { timeout: 20_000 }, () => {
     expect(send).toHaveBeenCalledWith({ type: 'full-reload' });
   });
 
+  it('indexes the text as it is when the browser asks for it', async () => {
+    const { write, config } = createSite({
+      'pages/index.md': '# Home\n\n<!--@include: ../notes/news.md-->\n',
+      'notes/news.md': 'First\n',
+    });
+    const { server } = await serve(config({ search: true }));
+    const index = async () =>
+      (await server.transformRequest('virtual:pressroom/search'))?.code.toLowerCase();
+    expect(await index()).toMatch(/first[^]*run|run[^]*first/);
+    await expect
+      .poll(() => Object.values(server.watcher.getWatched()).flat())
+      .toEqual(expect.arrayContaining(['install.md', 'news.md']));
+    write('pages/guide/install.md', '# Install\n\nStart it.\n');
+    await expect.poll(index, { timeout: 5000 }).toContain('start');
+    write('notes/news.md', 'Second\n');
+    await expect.poll(index, { timeout: 5000 }).toContain('second');
+  });
+
   it('updates a page that includes part of another page, along with that one', async () => {
     const install = (text: string) =>
       `# Install\n\n<!-- #region run -->\n${text}\n<!-- #endregion run -->\n`;

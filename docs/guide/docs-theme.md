@@ -72,6 +72,17 @@ A home page's text follows its features.
 | `<Button href="/">Home</Button>` | <Button href="/">Home</Button> |
 | `<Button href="/" theme="alt">Home</Button>` | <Button href="/" theme="alt">Home</Button> |
 
+## Search
+
+With the plugin's `search` option, the header has a search through every page's headings and text:
+
+| Key | Does |
+|---|---|
+| <kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>⌘</kbd> <kbd>K</kbd> on a Mac | Opens and closes it |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Enter</kbd> | Choose a result, and open it |
+
+The index is made from the Markdown, so it doesn't have what components and expressions show. The browser loads it when the reader first opens the search.
+
 ## Styles
 
 The theme's styles are in a cascade layer, so a site's own win without `!important`. Most sites only need to change some of the variables:
