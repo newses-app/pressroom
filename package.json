@@ -1,6 +1,6 @@
 {
   "name": "@newses/pressroom",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A Vite plugin and build command that turn Markdown and Vue into prerendered documentation sites and blogs",
   "license": "MIT",
   "repository": {
