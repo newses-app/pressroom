@@ -7,7 +7,7 @@ export default defineConfig({
         test: { name: 'package', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
       },
       // Reads what `pnpm test:sites` built.
-      { test: { name: 'sites', include: ['examples/*/*.test.ts'] } },
+      { test: { name: 'sites', include: ['docs/*.test.ts', 'examples/*/*.test.ts'] } },
     ],
   },
 });

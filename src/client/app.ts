@@ -44,7 +44,10 @@ export function createRoutes({ pages, components }: SiteData): RouteRecordRaw[] 
 
 export const scrollBehavior: RouterScrollBehavior = (to, _from, savedPosition) => {
   if (savedPosition) return savedPosition;
-  return to.hash ? { el: to.hash } : { top: 0 };
+  if (!to.hash) return { top: 0 };
+  // Browsers leave this space above a heading themselves, such as for a header that stays in view.
+  const { scrollPaddingTop } = getComputedStyle(document.documentElement);
+  return { el: to.hash, top: parseFloat(scrollPaddingTop) || 0 };
 };
 
 export function createSiteRouter(data: SiteData, history: RouterHistory): Router {

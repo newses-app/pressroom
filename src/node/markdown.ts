@@ -181,19 +181,19 @@ export function createMarkdown({ config }: MarkdownOptions = {}): MarkdownIt {
   md.use(headingAnchors);
 
   const escape = md.utils.escapeHtml;
-  // Pages compile as Vue templates: v-pre keeps `{{ }}` in code as it is written.
+  // Pages compile as Vue templates: v-pre keeps `{{ }}` in code as it is written. Wide code and
+  // tables scroll, which the keyboard can do only once they take focus.
   md.renderer.rules['fence'] = (tokens, idx) => {
     const token = tokens[idx];
     const lang = escape(token?.info.trim().split(/\s+/)[0] ?? '');
     return (
       `<div class="language-${lang}"><button title="Copy Code" class="copy"></button>` +
       `<span class="lang">${lang}</span>` +
-      `<pre v-pre><code>${escape(token?.content ?? '')}</code></pre></div>\n`
+      `<pre v-pre tabindex="0"><code>${escape(token?.content ?? '')}</code></pre></div>\n`
     );
   };
   md.renderer.rules['code_block'] = (tokens, idx) =>
-    `<pre v-pre><code>${escape(tokens[idx]?.content ?? '')}</code></pre>\n`;
-  // Wide tables scroll, which the keyboard can do only once they take focus.
+    `<pre v-pre tabindex="0"><code>${escape(tokens[idx]?.content ?? '')}</code></pre>\n`;
   md.renderer.rules['table_open'] = () => '<table tabindex="0">\n';
   md.renderer.rules['link_open'] = (tokens, idx, options, env, renderer) => {
     const token = tokens[idx];

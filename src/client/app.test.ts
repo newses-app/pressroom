@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from '../shared/page.ts';
-import { createSiteRouter, defaultHead } from './app.ts';
+import { createSiteRouter, defaultHead, scrollBehavior } from './app.ts';
 import { ClientOnly, Content } from './components.ts';
 import { startClient } from './entry-client.ts';
 import { renderPage } from './entry-server.ts';
@@ -80,6 +80,17 @@ describe('routes', () => {
   it('have the 404 page for the rest', () => {
     expect(at('/missing/page.html')).toBe('/404.html');
   });
+});
+
+it('scrolls to a heading as browsers do, with the space the styles want above it', () => {
+  const router = createSiteRouter(data, createMemoryHistory());
+  const scrollTo = (path: string) =>
+    scrollBehavior(router.resolve(path) as never, router.currentRoute.value, null);
+  expect(scrollTo('/about#part')).toEqual({ el: '#part', top: 0 });
+  document.documentElement.style.setProperty('scroll-padding-top', '88px');
+  expect(scrollTo('/about#part')).toEqual({ el: '#part', top: 88 });
+  expect(scrollTo('/about')).toEqual({ top: 0 });
+  document.documentElement.removeAttribute('style');
 });
 
 describe('defaultHead', () => {

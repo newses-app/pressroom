@@ -67,9 +67,9 @@ describe('code', () => {
   it('has a copy button, and is not a Vue template', () => {
     expect(render('```html\n<b>{{ x }}</b>\n```')).toBe(
       '<div class="language-html"><button title="Copy Code" class="copy"></button><span class="lang">html</span>' +
-        '<pre v-pre><code>&lt;b&gt;{{ x }}&lt;/b&gt;\n</code></pre></div>\n',
+        '<pre v-pre tabindex="0"><code>&lt;b&gt;{{ x }}&lt;/b&gt;\n</code></pre></div>\n',
     );
-    expect(render('    {{ x }}')).toBe('<pre v-pre><code>{{ x }}\n</code></pre>\n');
+    expect(render('    {{ x }}')).toBe('<pre v-pre tabindex="0"><code>{{ x }}\n</code></pre>\n');
   });
 
   it('may have no language', () => {

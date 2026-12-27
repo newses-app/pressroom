@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, it } from 'vitest';
+
+// What `pnpm test:sites` checks once it has built the site with the package's own build.
+
+const read = (file: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, 'dist', file), 'utf8');
+
+it("shows its pages in the docs theme, with the theme's styles", () => {
+  for (const file of ['index.html', 'guide/docs-theme.html', '404.html']) {
+    expect(read(file)).toMatch(/<header [^]*<main [^]*<footer class="pr-footer"/);
+    const [, styles = ''] = /<link rel="stylesheet"[^>]* href="\/([^"]+)"/.exec(read(file)) ?? [];
+    // Those of the stylesheets, and those of the components.
+    expect(read(styles)).toMatch(/--pr-bg:[^]*\.pr-badge/);
+  }
+});

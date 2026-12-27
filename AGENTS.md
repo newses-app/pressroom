@@ -10,9 +10,9 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 | `pnpm install` | Install dependencies |
 | `pnpm check` | Lint, typecheck, format check, tests (run before every commit) |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm format` | Individual steps |
-| `pnpm build` | JavaScript and declarations in `dist/`, which is what npm gets |
-| `pnpm test:sites` | Builds the package, then typechecks, builds, and tests the sites in `examples/` with it (CI runs it on Node 24 and 22) |
-| `pnpm --filter example-custom-theme dev` | The example site's dev server, with the package's last `pnpm build` |
+| `pnpm build` | JavaScript, declarations, and the docs theme's components and styles in `dist/`, which is what npm gets |
+| `pnpm test:sites` | Builds the package, then typechecks, builds, and tests the sites in `docs/` and `examples/` with it (CI runs it on Node 24 and 22) |
+| `pnpm --filter pressroom-docs dev` | The docs' dev server, with the package's last `pnpm build`; `example-custom-theme` for the example site |
 | `pnpm pack --dry-run` | Builds, and lists the files npm would get |
 
 ## Code conventions
@@ -23,8 +23,10 @@ Pressroom (`@newses/pressroom`): a Vite plugin and build command that turn Markd
 - `src/node/` runs in Node and is exported as `@newses/pressroom`. `src/client/` runs in the browser and when prerendering, without Node's types or modules, and is exported as `@newses/pressroom/client`. `src/shared/` is for both, with neither's types.
 - `@newses/pressroom/server` renders pages. Only the modules the plugin generates import it.
 - `src/client/` never imports the plugin's virtual modules: the generated entries pass it the site's data.
+- `src/theme-docs/` is the docs theme, exported as `@newses/pressroom/theme-docs`. It uses only what `src/client/` exports, as other themes do. Sites compile its `.vue` files, so those stay free of anything a site would have to configure.
+- The theme's styles are in `@layer pressroom`, use logical properties (`inline-start`, not `left`), and take colours from `--pr-*` variables. Its words are `labels`. Every page passes axe in light and dark.
 - Tests that need a site write one to `out/`, with `src/node/site.fixture.ts`. `*.fixture.ts` files stay out of the build.
-- `examples/` holds workspace packages that use the package's build, as other sites do. ESLint leaves them out, as their types need that build.
+- `docs/` and `examples/` hold workspace packages that use the package's build, as other sites do. ESLint leaves them out, as their types need that build.
 - `pressroom build` runs Vite twice, each time with a fresh Vite config, so with another instance of the plugin. What both must agree on goes in the `BuildSession`.
 - A problem in the site itself is a `SiteError`: the command prints its message without a stack.
 - A feature lands when a real site needs it. A new dependency for sites needs an ADR.
@@ -54,6 +56,7 @@ npm configures trusted publishing only for packages that exist, so the first ver
 | Doc | Owns |
 |---|---|
 | `README.md` | The npm page: what Pressroom is and what it needs |
+| `docs/guide/docs-theme.md` | The docs theme: its options, frontmatter, components, and styles |
 | `AGENTS.md` | Commands, conventions, releasing |
 | `CONTRIBUTING.md` | The contribution workflow |
 | `docs/adr/` | Decision history |

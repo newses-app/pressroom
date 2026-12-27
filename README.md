@@ -63,6 +63,24 @@ const { page, site } = usePage();
 
 [`examples/custom-theme`](https://github.com/newses-app/pressroom/tree/dev/examples/custom-theme) is a whole site, with a feed, a sitemap, and a data loader.
 
+### The docs theme
+
+For documentation, use the theme that comes with Pressroom instead of writing one: a header, a sidebar, an outline, a home page, and a 404 page, in light and dark.
+
+```ts
+// theme/index.ts
+import { docsTheme } from '@newses/pressroom/theme-docs';
+
+export default docsTheme({
+  nav: [{ text: 'Guide', link: '/guide/install' }],
+  sidebar: {
+    '/guide/': [{ text: 'Start', items: [{ text: 'Install', link: '/guide/install' }] }],
+  },
+});
+```
+
+[Its guide](https://github.com/newses-app/pressroom/blob/dev/docs/guide/docs-theme.md) has the options, the components, and how to change its look.
+
 ### Options
 
 | Option | Does |
